@@ -375,8 +375,8 @@
         </svg>
       </button>
     </div>
-    <form method="dialog" id="login-form">
-      <div class="modal-body">
+    <form method="post" id="login-form" novalidate>
+      <div class="modal-body" tabindex="-1">
 
         <div class="demo-accounts-wrapper">
           <div class="demo-accounts-top">
@@ -437,12 +437,12 @@
 
         <div class="form-group" style="margin-bottom: 0.85rem;">
           <label for="login-phone" class="form-label" data-i18n="phone_label">Phone Number</label>
-          <input type="tel" id="login-phone" class="form-control" placeholder="Enter 10-digit phone number" data-i18n-placeholder="phone_placeholder" required pattern="[0-9]{10}">
+          <input type="tel" id="login-phone" class="form-control" placeholder="Enter 10-digit phone number" data-i18n-placeholder="phone_placeholder" autocomplete="username" required>
         </div>
 
         <div class="form-group">
           <label for="login-password" class="form-label" data-i18n="password_label">Password</label>
-          <input type="password" id="login-password" class="form-control" placeholder="Enter your password" data-i18n-placeholder="password_placeholder" required>
+          <input type="password" id="login-password" class="form-control" placeholder="Enter your password" data-i18n-placeholder="password_placeholder" autocomplete="current-password" required>
         </div>
       </div>
       <div class="modal-footer">

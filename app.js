@@ -13,16 +13,30 @@ document.addEventListener('DOMContentLoaded', () => {
   const navAboutLink = document.getElementById('nav-about-link');
   const footerAboutLink = document.getElementById('footer-about-link');
 
+  function syncBodyScrollLock() {
+    const hasOpenModal = Boolean(document.querySelector('dialog[open]'));
+    document.documentElement.classList.toggle('modal-open', hasOpenModal);
+    document.body.classList.toggle('modal-open', hasOpenModal);
+  }
+
   function openDialog(dialog) {
     if (dialog && typeof dialog.showModal === 'function') {
-      dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+      const bodyEl = dialog.querySelector('.modal-body');
+      if (bodyEl) {
+        bodyEl.scrollTop = 0;
+      }
+      syncBodyScrollLock();
     }
   }
 
   function closeDialog(dialog) {
-    if (dialog && typeof dialog.close === 'function') {
+    if (dialog && typeof dialog.close === 'function' && dialog.open) {
       dialog.close();
     }
+    syncBodyScrollLock();
   }
 
   if (headerLoginBtn) headerLoginBtn.addEventListener('click', () => openDialog(loginDialog));
@@ -83,7 +97,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   [loginDialog, registerDialog, aboutDialog].forEach(dialog => {
     if (!dialog) return;
+    dialog.addEventListener('close', syncBodyScrollLock);
     dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
       const isInDialog = (
         rect.top <= event.clientY &&
@@ -220,16 +236,52 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
+    function showLoginError(message) {
+      const existing = document.getElementById('login-error-msg');
+      if (existing) existing.remove();
+      const errorDiv = document.createElement('div');
+      errorDiv.id = 'login-error-msg';
+      errorDiv.setAttribute('role', 'alert');
+      errorDiv.style.cssText = 'color: #DC2626; background: #FEF2F2; border: 1px solid #FCA5A5; padding: 8px 12px; border-radius: 6px; font-size: 0.825rem; margin-top: 10px; text-align: center;';
+      errorDiv.textContent = message;
+      const modalBody = loginForm.querySelector('.modal-body');
+      if (modalBody) {
+        modalBody.appendChild(errorDiv);
+        errorDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const submitBtn = loginForm.querySelector('button[type="submit"]');
 
       const selectedRole = roleSelect ? roleSelect.value : 'farmer';
-      const phone = phoneInput ? phoneInput.value.trim() : '';
+      const phoneRaw = phoneInput ? phoneInput.value.trim() : '';
       const password = passwordInput ? passwordInput.value : '';
 
-      let errorDiv = document.getElementById('login-error-msg');
-      if (errorDiv) errorDiv.remove();
+      const existingErr = document.getElementById('login-error-msg');
+      if (existingErr) existingErr.remove();
+
+      if (!phoneRaw) {
+        showLoginError('Please enter your 10-digit registered phone number.');
+        if (phoneInput) phoneInput.focus();
+        return;
+      }
+
+      if (!phoneRaw.includes('@')) {
+        const digits = phoneRaw.replace(/\D/g, '');
+        if (digits.length < 10) {
+          showLoginError('Please enter a valid 10-digit phone number (or registered email).');
+          if (phoneInput) phoneInput.focus();
+          return;
+        }
+      }
+
+      if (!password) {
+        showLoginError('Please enter your account password.');
+        if (passwordInput) passwordInput.focus();
+        return;
+      }
 
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -241,14 +293,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const response = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ phone, password, role: selectedRole, preferred_language: activeLang })
+          credentials: 'include',
+          body: JSON.stringify({ phone: phoneRaw, password, role: selectedRole, preferred_language: activeLang })
         });
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
 
         if (response.ok && data.success) {
-
           if (data.user) {
             localStorage.setItem('krishilink_user', JSON.stringify(data.user));
             localStorage.setItem('agrimitra_user', JSON.stringify(data.user));
@@ -280,22 +331,11 @@ document.addEventListener('DOMContentLoaded', () => {
           closeDialog(loginDialog);
           window.location.href = rootRedirect;
         } else {
-
-          errorDiv = document.createElement('div');
-          errorDiv.id = 'login-error-msg';
-          errorDiv.style.cssText = 'color: #DC2626; background: #FEF2F2; border: 1px solid #FCA5A5; padding: 8px 12px; border-radius: 6px; font-size: 0.825rem; margin-top: 10px; text-align: center;';
-          errorDiv.textContent = data.message || 'Invalid credentials. Please verify phone number and password.';
-          const modalBody = loginForm.querySelector('.modal-body');
-          if (modalBody) modalBody.appendChild(errorDiv);
+          showLoginError(data.message || `Authentication failed (HTTP ${response.status}). Please verify credentials.`);
         }
       } catch (networkErr) {
         console.error('[KrishiLink] Authentication server unreachable:', networkErr);
-        errorDiv = document.createElement('div');
-        errorDiv.id = 'login-error-msg';
-        errorDiv.style.cssText = 'color: #DC2626; background: #FEF2F2; border: 1px solid #FCA5A5; padding: 8px 12px; border-radius: 6px; font-size: 0.825rem; margin-top: 10px; text-align: center;';
-        errorDiv.textContent = 'Unable to reach authentication server. Please verify the backend is running and try again.';
-        const modalBody = loginForm.querySelector('.modal-body');
-        if (modalBody) modalBody.appendChild(errorDiv);
+        showLoginError('Unable to reach authentication server. Ensure Flask is running on http://127.0.0.1:5055/ and try again.');
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
