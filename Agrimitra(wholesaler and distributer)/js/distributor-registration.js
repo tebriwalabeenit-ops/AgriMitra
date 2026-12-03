@@ -258,48 +258,68 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const payload = {
-        name: registeredProfile.businessName || registeredProfile.contactPerson,
+        full_name: registeredProfile.businessName || registeredProfile.contactPerson,
         phone: registeredProfile.phone,
         password: inputPassword.value,
-        role: 'distributor',
-        location: [registeredProfile.city, registeredProfile.district, registeredProfile.state].filter(Boolean).join(', ')
+        role: (registeredProfile.businessType || '').toLowerCase().includes('wholesaler') ? 'wholesaler' : 'distributor',
+        business_type: registeredProfile.businessType,
+        storage_capacity: registeredProfile.storageCapacity,
+        city: registeredProfile.city,
+        district: registeredProfile.district,
+        state: registeredProfile.state
       };
 
       try {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
+          credentials: 'include',
           body: JSON.stringify(payload)
         });
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
 
         if (response.ok && data.success) {
-          if (data.user) {
-            localStorage.setItem('agrimitra_user', JSON.stringify(data.user));
-            localStorage.setItem('krishilink_user', JSON.stringify(data.user));
-            if (window.AgriMitraAuth) {
-              window.AgriMitraAuth.setCurrentUser(data.user);
+          if (data.user && window.AgriMitraAuth) {
+            window.AgriMitraAuth.setCurrentUser(data.user);
+          }
+
+          if (wizardFormContainer && successContainer) {
+            wizardFormContainer.style.display = 'none';
+            successContainer.style.display = 'block';
+
+            const successBusinessEl = document.getElementById('success-business-name');
+            if (successBusinessEl) {
+              successBusinessEl.textContent = registeredProfile.businessName || 'Distributor Account';
             }
           }
+
+          const redirectUrl = data.redirect_url
+            ? '/' + data.redirect_url.replace(/^\/+/, '')
+            : 'distributor-dashboard.html';
+          setTimeout(() => {
+            window.location.href = redirectUrl;
+          }, 900);
+          return;
+        }
+
+        const msg = data.message || 'Registration failed. Please check your details and try again.';
+        if (window.AgriMitraAuth) {
+          window.AgriMitraAuth.showToast(msg, 'error', 4500);
+        } else {
+          alert(msg);
         }
       } catch (err) {
-        console.warn('Network registration note:', err);
-      }
-
-      if (wizardFormContainer && successContainer) {
-        wizardFormContainer.style.display = 'none';
-        successContainer.style.display = 'block';
-
-        const successBusinessEl = document.getElementById('success-business-name');
-        if (successBusinessEl) {
-          successBusinessEl.textContent = registeredProfile.businessName || 'MahaAgro Wholesale Dist.';
+        console.error('Distributor registration network error:', err);
+        const msg = 'Unable to reach registration server. Please try again.';
+        if (window.AgriMitraAuth) {
+          window.AgriMitraAuth.showToast(msg, 'error', 4500);
+        } else {
+          alert(msg);
         }
       }
 
-      setTimeout(() => {
-        window.location.href = 'distributor-dashboard.html';
-      }, 1000);
+      btnCreateAccount.disabled = false;
+      btnCreateAccount.innerHTML = 'Create Distributor Account';
     });
   }
 

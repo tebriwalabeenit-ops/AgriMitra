@@ -1,23 +1,19 @@
-
-
 document.addEventListener('DOMContentLoaded', () => {
   'use strict';
 
   if (window.AgriMitraAuth) {
-    const user = window.AgriMitraAuth.guardRole('wholesaler');
-    if (user) {
-      const nameBadge = document.querySelector('.user-profile-badge div div:first-child');
-      if (nameBadge && user.full_name) {
-        nameBadge.textContent = user.full_name;
+    window.AgriMitraAuth.guardRole('wholesaler').then(user => {
+      if (user) {
+        const nameBadge = document.querySelector('.user-profile-badge div div:first-child');
+        if (nameBadge && user.full_name) nameBadge.textContent = user.full_name;
+        const avatarBadge = document.querySelector('.user-profile-badge .user-avatar-circle');
+        if (avatarBadge && user.full_name) avatarBadge.textContent = user.full_name.slice(0, 2).toUpperCase();
       }
-      const avatarBadge = document.querySelector('.user-profile-badge .user-avatar-circle');
-      if (avatarBadge && user.full_name) {
-        avatarBadge.textContent = user.full_name.slice(0, 2).toUpperCase();
-      }
-    }
+    });
 
     const badge = document.querySelector('.user-profile-badge');
     if (badge) {
+      badge.dataset.noProfileToast = '1';
       badge.style.cursor = 'pointer';
       badge.title = 'Click to Sign Out';
       badge.addEventListener('click', () => {
@@ -35,12 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
     searchInput.addEventListener('input', () => {
       const q = searchInput.value.trim().toLowerCase();
       cards.forEach(card => {
-        const text = card.textContent.toLowerCase();
-        if (!q || text.includes(q)) {
-          card.style.display = '';
-        } else {
-          card.style.display = 'none';
-        }
+        card.style.display = (!q || card.textContent.toLowerCase().includes(q)) ? '' : 'none';
       });
     });
   }
@@ -67,10 +58,6 @@ document.addEventListener('DOMContentLoaded', () => {
         );
         card.style.display = matches ? '' : 'none';
       });
-
-      if (window.AgriMitraAuth) {
-        window.AgriMitraAuth.showToast(`Filtering produce by: ${pill.textContent.trim()}`, 'info', 2000);
-      }
     });
   });
 
@@ -83,16 +70,13 @@ document.addEventListener('DOMContentLoaded', () => {
           btn.textContent = 'SET REMINDER';
           btn.style.backgroundColor = '';
           btn.style.color = '';
-          if (window.AgriMitraAuth) {
-            window.AgriMitraAuth.showToast('Trading session reminder removed.', 'info', 2500);
-          }
         } else {
           btn.setAttribute('data-reminder-set', 'true');
           btn.textContent = '✓ REMINDER SET';
           btn.style.backgroundColor = '#1b4332';
           btn.style.color = '#ffffff';
           if (window.AgriMitraAuth) {
-            window.AgriMitraAuth.showToast('Reminder saved! You will receive SMS & Mandi alert 15 mins before bidding starts.', 'info', 4000);
+            window.AgriMitraAuth.showToast('Local session reminder noted.', 'info', 3000);
           }
         }
       });
@@ -100,16 +84,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const flashSaleBuyButtons = document.querySelectorAll('#mandi-flash .trading-card button');
-  flashSaleBuyButtons.forEach((btn, idx) => {
+  flashSaleBuyButtons.forEach(btn => {
     if (btn.textContent.trim().includes('BUY NOW')) {
       btn.addEventListener('click', async () => {
         const card = btn.closest('.trading-card');
-        const title = card ? (card.querySelector('.trading-card-title')?.textContent.trim() || 'Flash Produce') : 'Mandi Flash Produce';
-        const priceText = card ? (card.querySelector('.special-flash-price')?.textContent.trim() || '₹25/kg') : '₹25/kg';
+        const title = card ? (card.querySelector('.trading-card-title')?.textContent.trim() || 'Premium Wheat') : 'Premium Wheat';
+        const priceText = card ? (card.querySelector('.special-flash-price')?.textContent.trim() || '25') : '25';
         const priceNum = parseFloat(priceText.replace(/[^0-9.]/g, '')) || 25;
+        const catalogName = title.includes('(Mandi Flash Sale)') ? title : `${title} (Mandi Flash Sale)`;
 
         btn.disabled = true;
-        btn.textContent = 'Securing SafePay Escrow...';
+        const origText = 'BUY NOW';
+        btn.textContent = 'Placing Order...';
 
         try {
           const res = await fetch('/api/orders', {
@@ -117,31 +103,35 @@ document.addEventListener('DOMContentLoaded', () => {
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({
-              item_name: `${title} (Mandi Flash Sale)`,
+              name: catalogName,
               quantity: 100,
-              unit_price: priceNum,
-              total_amount: priceNum * 100,
-              buyer_name: 'Kisan Mandi Traders Pvt Ltd',
-              phone: '9823456789',
+              price_per_unit: priceNum,
               delivery_address: 'Central Grain Yard Mandi Depot, Delhi NCR',
-              payment_method: 'SafePay Escrow'
+              idempotency_key: `flash-${catalogName}-${Date.now()}`
             })
           });
 
           const data = await res.json().catch(() => ({}));
-          const orderId = (data.order && data.order.order_id) || data.order_id || `ORD-FLASH-${Math.floor(1000 + Math.random() * 9000)}`;
-
-          btn.textContent = '✓ ORDER CONFIRMED (ESCROW)';
-          btn.style.backgroundColor = '#166534';
-          btn.style.borderColor = '#166534';
-
-          if (window.AgriMitraAuth) {
-            window.AgriMitraAuth.showToast(`Flash Sale Order #${orderId} confirmed! ₹${(priceNum * 100).toLocaleString('en-IN')} locked in SafePay Escrow.`, 'info', 6000);
+          if (res.ok && data.success && data.order) {
+            btn.textContent = `✓ ORDER #${data.order.order_code} (AWAITING PAYMENT)`;
+            btn.style.backgroundColor = '#1F5C33';
+            btn.style.borderColor = '#1F5C33';
+            if (window.AgriMitraAuth) {
+              window.AgriMitraAuth.showToast(`Flash Sale Order #${data.order.order_code} created (Awaiting Payment Verification).`, 'success', 5500);
+            }
+          } else {
+            btn.disabled = false;
+            btn.textContent = origText;
+            const errMsg = res.status === 401 || res.status === 403
+              ? 'Please sign in as an authorized Wholesaler or Distributor to place orders.'
+              : (data.message || 'Could not place order.');
+            if (window.AgriMitraAuth) window.AgriMitraAuth.showToast(errMsg, 'error', 4500);
           }
         } catch (err) {
-          btn.textContent = '✓ ORDER CONFIRMED (OFFLINE)';
+          btn.disabled = false;
+          btn.textContent = origText;
           if (window.AgriMitraAuth) {
-            window.AgriMitraAuth.showToast(`Flash Sale Order confirmed for ${title}! SafePay Escrow active.`, 'info', 5000);
+            window.AgriMitraAuth.showToast('Unable to reach server to place Flash Sale order.', 'error', 4500);
           }
         }
       });
@@ -150,10 +140,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('.trading-card .btn-primary, .trading-card .btn-secondary').forEach(link => {
     if (link.textContent.trim().includes('VIEW TRADING') || link.textContent.trim().includes('VIEW SESSION')) {
-      link.addEventListener('click', (e) => {
+      link.addEventListener('click', () => {
         const card = link.closest('.trading-card');
         if (!card) return;
-
         const title = card.querySelector('.trading-card-title')?.textContent.trim();
         const fpo = card.querySelector('.trading-card-fpo')?.textContent.trim();
         const bannerImg = card.querySelector('.trading-card-banner img')?.getAttribute('src');

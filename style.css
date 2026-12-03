@@ -3873,6 +3873,37 @@ a.btn-primary[style*="#1C5A35"] {
   border-color: var(--color-primary-active) !important;
 }
 
+@media (max-width: 1410px) {
+  body.buyer-dashboard-body .mega-main-inner {
+    gap: 10px;
+    padding: 0 16px;
+  }
+  body.buyer-dashboard-body .mega-brand-area {
+    gap: 10px;
+    min-width: 0;
+  }
+  body.buyer-dashboard-body .mega-brand-title {
+    font-size: 1.32rem;
+  }
+  body.buyer-dashboard-body .mega-actions {
+    gap: 8px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  body.buyer-dashboard-body .mega-guarantee-badge,
+  body.buyer-dashboard-body .mega-cat-pill,
+  body.buyer-dashboard-body .mega-action-box,
+  body.buyer-dashboard-body .mega-cart-pill {
+    padding-left: 10px;
+    padding-right: 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  body.buyer-dashboard-body .mega-guarantee-badge {
+    display: none;
+  }
+}
+
 @media (max-width: 1024px) {
   .map-telemetry-hud {
     grid-template-columns: repeat(2, 1fr);

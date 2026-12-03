@@ -274,8 +274,11 @@ document.addEventListener('DOMContentLoaded', () => {
             targetDashboard = 'fpo-dashboard.html';
           }
 
+          const rootRedirect = data.redirect_url
+            ? '/' + data.redirect_url.replace(/^\/+/, '')
+            : '/' + (targetDashboard || 'AgriMitra-Farmer/farmer/dashboard.html').replace(/^\/+/, '');
           closeDialog(loginDialog);
-          window.location.href = targetDashboard || 'AgriMitra-Farmer/farmer/dashboard.html';
+          window.location.href = rootRedirect;
         } else {
 
           errorDiv = document.createElement('div');
@@ -286,15 +289,13 @@ document.addEventListener('DOMContentLoaded', () => {
           if (modalBody) modalBody.appendChild(errorDiv);
         }
       } catch (networkErr) {
-        console.warn('[KrishiLink] Login API unreachable, continuing in offline demo mode:', networkErr);
-        let targetDashboard = roleDashboardRoutes[selectedRole] || 'AgriMitra-Farmer/farmer/dashboard.html';
-        if (selectedRole === 'buyer') targetDashboard = 'buyer-dashboard.html';
-        else if (selectedRole === 'wholesaler') targetDashboard = 'wholesaler-dashboard.html';
-        else if (selectedRole === 'distributor') targetDashboard = 'Agrimitra(wholesaler and distributer)/distributor-dashboard.html';
-        else if (selectedRole === 'delivery') targetDashboard = 'delivery-dashboard.html';
-        else if (selectedRole === 'fpo') targetDashboard = 'fpo-dashboard.html';
-        closeDialog(loginDialog);
-        window.location.href = targetDashboard;
+        console.error('[KrishiLink] Authentication server unreachable:', networkErr);
+        errorDiv = document.createElement('div');
+        errorDiv.id = 'login-error-msg';
+        errorDiv.style.cssText = 'color: #DC2626; background: #FEF2F2; border: 1px solid #FCA5A5; padding: 8px 12px; border-radius: 6px; font-size: 0.825rem; margin-top: 10px; text-align: center;';
+        errorDiv.textContent = 'Unable to reach authentication server. Please verify the backend is running and try again.';
+        const modalBody = loginForm.querySelector('.modal-body');
+        if (modalBody) modalBody.appendChild(errorDiv);
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;

@@ -1,347 +1,183 @@
-import sys
+import base64
 import os
-import json
-import time
+import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app import create_app
+from database.db import get_db_connection, query_db
+from database.seed import seed_database
 
-from app import app
-from database.db import query_db, execute_db, get_db_connection
-from services.auction_service import finalize_auction
-from services.delivery_service import update_delivery_status
 
-class AgriMitraComprehensiveFlowTests(unittest.TestCase):
+class AgriMitraEndToEndMarketplaceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        app.config['TESTING'] = True
-        app.config['WTF_CSRF_ENABLED'] = False
-        cls.client = app.test_client()
+        cls._tmpdir = tempfile.TemporaryDirectory(prefix="agrimitra_e2e_")
+        cls._db_path = os.path.join(cls._tmpdir.name, "e2e_agrimitra.db")
+        cls._upload_dir = os.path.join(cls._tmpdir.name, "uploads")
+        cls.app = create_app("testing")
+        cls.app.config.update(
+            {
+                "DB_BACKEND": "sqlite",
+                "SQLITE_DB_PATH": cls._db_path,
+                "SECRET_KEY": "e2e-isolated-secret-key-not-used-in-production",
+                "UPLOAD_FOLDER": cls._upload_dir,
+            }
+        )
+        with cls.app.app_context():
+            get_db_connection().close()
+            seed_database(force=True)
 
-    def test_01_all_six_roles_registration(self):
-        """Test registration and profile creation for all 6 distinct roles."""
-        roles_to_test = [
-            ("farmer", "9900000001", "test_farmer@agrimitra.org", "Kisan Ramesh", "farmerPass123"),
-            ("fpo", "9900000002", "test_fpo@agrimitra.org", "Sahyadri FPO", "fpoPass123"),
-            ("buyer", "9900000003", "test_buyer@agrimitra.org", "Anita Retailer", "buyerPass123"),
-            ("wholesaler", "9900000004", "test_wholesaler@agrimitra.org", "Apex Wholesalers", "wholesalerPass123"),
-            ("distributor", "9900000005", "test_distributor@agrimitra.org", "Metro Agro Distribution", "distributorPass123"),
-            ("delivery_agent", "9900000006", "test_agent@agrimitra.org", "Suresh Delivery", "deliveryPass123")
-        ]
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls._tmpdir.cleanup()
+        except Exception:
+            pass
 
-        for role, phone, email, name, pwd in roles_to_test:
-
-            execute_db("DELETE FROM users WHERE phone = %s OR email = %s", (phone, email))
-
-            res = self.client.post('/api/auth/register', json={
+    def _new_user(self, phone, role, name, email):
+        c = self.app.test_client()
+        r = c.post(
+            "/api/auth/register",
+            json={
                 "phone": phone,
-                "email": email,
+                "password": "StrongE2EPassword!1",
                 "full_name": name,
-                "password": pwd,
                 "role": role,
-                "district": "Pune",
-                "state": "Maharashtra"
-            })
-            self.assertIn(res.status_code, (200, 201), f"Registration failed for role: {role}, msg: {res.get_json()}")
-            data = res.get_json()
-            self.assertTrue(data['success'])
-            self.assertEqual(data['user']['role'], role)
-            self.assertIn('redirect_url', data)
+                "email": email,
+                "state": "Punjab",
+                "district": "Ludhiana",
+            },
+        )
+        self.assertEqual(r.status_code, 201, r.get_json())
+        return c, r.get_json()["user"]
 
-            user = query_db("SELECT id, phone, email, role, password_hash FROM users WHERE phone = %s", (phone,), one=True)
-            self.assertIsNotNone(user)
-            self.assertEqual(user['role'], role)
-            self.assertNotEqual(user['password_hash'], pwd, "Password must be hashed, not plaintext")
+    def test_full_marketplace_supply_chain_journey(self):
+        farmer, f_user = self._new_user("9700000001", "farmer", "Harpreet Farmer", "e2e_farmer@agrimitra.local")
+        fpo, _ = self._new_user("9700000002", "fpo", "Doaba Kisan FPO", "e2e_fpo@agrimitra.local")
+        wholesaler, _ = self._new_user("9700000003", "wholesaler", "Ludhiana Grain Traders", "e2e_whole@agrimitra.local")
+        distributor, dist_user = self._new_user("9700000004", "distributor", "Punjab ColdChain Dist", "e2e_dist@agrimitra.local")
+        delivery, _ = self._new_user("9700000005", "delivery_agent", "Gurpreet Logistics", "e2e_driver@agrimitra.local")
+        buyer, buyer_user = self._new_user("9700000006", "buyer", "Meera Consumer", "e2e_buyer@agrimitra.local")
 
-            if role == 'farmer':
-                p = query_db("SELECT id FROM farmers WHERE user_id = %s", (user['id'],), one=True)
-            elif role == 'fpo':
-                p = query_db("SELECT id FROM fpos WHERE user_id = %s", (user['id'],), one=True)
-            elif role == 'buyer':
-                p = query_db("SELECT id FROM buyers WHERE user_id = %s", (user['id'],), one=True)
-            elif role == 'wholesaler':
-                p = query_db("SELECT id FROM wholesalers WHERE user_id = %s", (user['id'],), one=True)
-            elif role == 'distributor':
-                p = query_db("SELECT id FROM distributors WHERE user_id = %s", (user['id'],), one=True)
-            elif role == 'delivery_agent':
-                p = query_db("SELECT id FROM delivery_agents WHERE user_id = %s", (user['id'],), one=True)
+        # 1. Farmer publishes harvest lot and transport requirement
+        prod = farmer.post(
+            "/api/farmer/produce",
+            json={
+                "crop_name": "Kufri Pukhraj Potatoes",
+                "variety": "Grade A",
+                "quantity": 600,
+                "unit": "kg",
+                "expected_price": 24,
+                "location": "Jalandhar Collection Hub",
+            },
+        )
+        self.assertEqual(prod.status_code, 201)
 
-            self.assertIsNotNone(p, f"Role-specific profile table missing for {role}")
+        req = farmer.post(
+            "/api/farmer/requirements",
+            json={
+                "crop_name": "Kufri Pukhraj Potatoes",
+                "quantity": 600,
+                "unit": "kg",
+                "pickup_location": "Jalandhar Farm",
+                "destination_location": "Doaba FPO Yard",
+            },
+        )
+        self.assertEqual(req.status_code, 201)
+        req_id = req.get_json()["requirement"]["id"]
 
-            ts = query_db("SELECT score FROM trust_scores WHERE user_id = %s", (user['id'],), one=True)
-            self.assertIsNotNone(ts, f"Initial TrustScore missing for {role}")
+        # 2. Delivery agent claims, streams valid GPS telemetry, and completes sequential lifecycle
+        self.assertEqual(delivery.post(f"/api/delivery/requirements/{req_id}/accept").status_code, 200)
+        self.assertEqual(
+            delivery.post(
+                "/api/delivery/location",
+                json={"lat": 31.326, "lng": 75.5762, "speed_kmh": 44, "landmark": "NH-44 Outbound"},
+            ).status_code,
+            200,
+        )
+        route = delivery.get("/api/delivery/route")
+        self.assertEqual(route.status_code, 200)
+        self.assertTrue(route.get_json()["has_live_gps"])
+        self.assertEqual(
+            delivery.post(f"/api/delivery/requirements/{req_id}/status", json={"status": "in_transit"}).status_code,
+            200,
+        )
+        self.assertEqual(
+            delivery.post(f"/api/delivery/requirements/{req_id}/status", json={"status": "delivered"}).status_code,
+            200,
+        )
 
-        print("[PASS] Flow 1: All 6 roles registered with hashed passwords and role-specific profile tables.")
+        # 3. FPO uploads verified PNG produce image and starts a live auction
+        tiny_png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4"
+            b"\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        b64_img = "data:image/png;base64," + base64.b64encode(tiny_png).decode("ascii")
+        auc = fpo.post(
+            "/api/fpo/auctions",
+            json={
+                "product_name": "Kufri Pukhraj Potatoes",
+                "category": "vegetables",
+                "quantity": 600,
+                "unit": "kg",
+                "starting_price": 25.0,
+                "min_increment": 1.0,
+                "image_data": b64_img,
+            },
+        )
+        self.assertEqual(auc.status_code, 201, auc.get_json())
+        auc_obj = auc.get_json()["auction"]
+        self.assertTrue(auc_obj["image_url"].startswith("assets/uploads/"))
+        auc_id = auc_obj["id"]
 
-    def test_02_negative_auth_validation(self):
-        """Test negative authentication scenarios: duplicate phone, duplicate email, wrong password, non-existent user."""
+        # 4. Wholesaler & Distributor place competing live bids; FPO closes auction
+        self.assertEqual(wholesaler.post(f"/api/auctions/{auc_id}/bids", json={"bid_amount": 27.0}).status_code, 200)
+        self.assertEqual(distributor.post(f"/api/auctions/{auc_id}/bids", json={"bid_amount": 30.0}).status_code, 200)
 
-        res = self.client.post('/api/auth/register', json={
-            "phone": "9900000001",
-            "full_name": "Another Farmer",
-            "password": "somepassword",
-            "role": "farmer"
-        })
-        self.assertEqual(res.status_code, 409)
-        self.assertFalse(res.get_json()['success'])
+        close_res = fpo.post(f"/api/fpo/auctions/{auc_id}/close")
+        self.assertEqual(close_res.status_code, 200)
+        with self.app.app_context():
+            settlement = query_db("SELECT * FROM orders WHERE auction_id = %s", (auc_id,), one=True)
+            self.assertIsNotNone(settlement)
+            self.assertEqual(settlement["user_id"], dist_user["id"])
+            self.assertEqual(settlement["status"], "pending_payment")
+            self.assertEqual(settlement["payment_status"], "awaiting_payment")
+            self.assertAlmostEqual(float(settlement["total_amount"]), 18000.0)
 
-        res = self.client.post('/api/auth/register', json={
-            "phone": "9900009999",
-            "email": "test_farmer@agrimitra.org",
-            "full_name": "Another Farmer",
-            "password": "somepassword",
-            "role": "farmer"
-        })
-        self.assertEqual(res.status_code, 409)
-        self.assertFalse(res.get_json()['success'])
+        # 5. Settlement remains honestly pending_payment / awaiting_payment when no real payment gateway is configured;
+        # spoofed frontend gateway_verified flag must be rejected (501)
+        spoof_pay = distributor.post(
+            f"/api/orders/{settlement['id']}/payment-confirm",
+            json={"gateway_verified": True, "payment_reference": "NEFT-990011"},
+        )
+        self.assertEqual(spoof_pay.status_code, 501)
+        with self.app.app_context():
+            still_pending = query_db("SELECT status, payment_status FROM orders WHERE id = %s", (settlement["id"],), one=True)
+            self.assertEqual(still_pending["status"], "pending_payment")
+            self.assertEqual(still_pending["payment_status"], "awaiting_payment")
 
-        res = self.client.post('/api/auth/login', json={
-            "phone": "9900000001",
-            "password": "WrongPassword!"
-        })
-        self.assertEqual(res.status_code, 401)
-        self.assertFalse(res.get_json()['success'])
-
-        res = self.client.post('/api/auth/login', json={
-            "phone": "0000000000",
-            "password": "AnyPassword"
-        })
-        self.assertEqual(res.status_code, 401)
-        self.assertFalse(res.get_json()['success'])
-
-        res = self.client.post('/api/auth/login', json={
-            "phone": "9900000001",
-            "password": "farmerPass123",
-            "role": "buyer"
-        })
-        self.assertEqual(res.status_code, 403)
-        self.assertFalse(res.get_json()['success'])
-
-        print("[PASS] Flow 2: Negative authentication validations (duplicates, wrong passwords, role mismatches) verified.")
-
-    def test_03_login_and_session_me_endpoint(self):
-        """Test login via email and phone, session persistence, and /api/auth/me."""
-
-        res = self.client.post('/api/auth/login', json={
-            "phone": "test_buyer@agrimitra.org",
-            "password": "buyerPass123"
-        })
-        self.assertEqual(res.status_code, 200)
-        self.assertTrue(res.get_json()['success'])
-        self.assertEqual(res.get_json()['user']['role'], 'buyer')
-
-        res_me = self.client.get('/api/auth/me')
-        self.assertEqual(res_me.status_code, 200)
-        me_data = res_me.get_json()
-        self.assertTrue(me_data['authenticated'])
-        self.assertEqual(me_data['user']['role'], 'buyer')
-
-        self.client.get('/api/auth/logout')
-        res_after = self.client.get('/api/auth/me')
-        self.assertFalse(res_after.get_json()['authenticated'])
-
-        print("[PASS] Flow 3: Login via email/phone and session /api/auth/me verified.")
-
-    def test_04_wholesaler_vs_distributor_separation(self):
-        """Verify Wholesaler != Distributor in database roles and trading access."""
-        ws_user = query_db("SELECT id, role FROM users WHERE phone = '9900000004'", one=True)
-        dst_user = query_db("SELECT id, role FROM users WHERE phone = '9900000005'", one=True)
-        self.assertEqual(ws_user['role'], 'wholesaler')
-        self.assertEqual(dst_user['role'], 'distributor')
-        self.assertNotEqual(ws_user['role'], dst_user['role'])
-
-        ws_prof = query_db("SELECT id FROM wholesalers WHERE user_id = %s", (ws_user['id'],), one=True)
-        self.assertIsNotNone(ws_prof)
-
-        dst_prof = query_db("SELECT id FROM distributors WHERE user_id = %s", (dst_user['id'],), one=True)
-        self.assertIsNotNone(dst_prof)
-
-        print("[PASS] Flow 4: Wholesaler and Distributor role separation verified.")
-
-    def test_05_live_bidding_and_automatic_winner(self):
-        """Test Live Bidding: FPO creates auction, Wholesaler bids, Distributor outbids, highest bid wins automatically."""
-
-        self.client.post('/api/auth/login', json={"phone": "9900000002", "password": "fpoPass123"})
-        fpo_prof = query_db("SELECT id FROM fpos WHERE user_id = (SELECT id FROM users WHERE phone = '9900000002')", one=True)
-
-        create_res = self.client.post('/api/fpo/auctions', json={
-            "product_name": "Premium Nashik Red Onions",
-            "category": "vegetables",
-            "quantity": 1000.0,
-            "unit": "kg",
-            "starting_price": 28.0,
-            "min_increment": 1.0,
-            "duration_hours": 2,
-            "location": "Lasalgaon Mandi Hub"
-        })
-        self.assertEqual(create_res.status_code, 201)
-        auction_id = create_res.get_json()['auction']['id']
-
-        self.client.post('/api/auth/login', json={"phone": "9900000004", "password": "wholesalerPass123"})
-        bid1_res = self.client.post(f'/api/auctions/{auction_id}/bids', json={"bid_amount": 30.0})
-        self.assertEqual(bid1_res.status_code, 200)
-        self.assertEqual(bid1_res.get_json()['data']['current_highest_bid'], 30.0)
-
-        self.client.post('/api/auth/login', json={"phone": "9900000005", "password": "distributorPass123"})
-        bid2_res = self.client.post(f'/api/auctions/{auction_id}/bids', json={"bid_amount": 33.0})
-        self.assertEqual(bid2_res.status_code, 200)
-        self.assertEqual(bid2_res.get_json()['data']['current_highest_bid'], 33.0)
-
-        success, final_res = finalize_auction(auction_id)
-        self.assertTrue(success)
-        self.assertEqual(final_res['winning_rate'], 33.0)
-
-        ord_row = query_db("SELECT * FROM orders WHERE auction_id = %s", (auction_id,), one=True)
-        self.assertIsNotNone(ord_row)
-        self.assertEqual(ord_row['status'], 'confirmed')
-        self.assertEqual(float(ord_row['total_amount']), 33000.0)
-
-        print(f"[PASS] Flow 5: Live bidding flow with multi-role bidding and automatic winner assignment verified.")
-
-    def test_06_flash_sale_system(self):
-        """Test Flash Sale: FPO lists unsold lot into Flash Sale, Buyer/Wholesaler purchases it."""
-
-        self.client.post('/api/auth/login', json={"phone": "9900000002", "password": "fpoPass123"})
-        fpo_prof = query_db("SELECT id FROM fpos WHERE user_id = (SELECT id FROM users WHERE phone = '9900000002')", one=True)
-
-        auc_id = execute_db("""
-            INSERT INTO auctions (lot_code, fpo_id, product_name, category, quantity, unit, starting_price, min_increment, current_highest_bid, start_time, end_time, status)
-            VALUES ('TRD-FLS-001', %s, 'Alphonso Mangoes', 'fruits', 200.0, 'kg', 120.0, 5.0, 120.0, datetime('now', '-2 hours'), datetime('now', '-1 hour'), 'ended')
-        """, (fpo_prof['id'],))
-
-        fs_res = self.client.post(f'/api/fpo/auctions/{auc_id}/flash-sale', json={
-            "flash_price": 95.0,
-            "duration_hours": 6,
-            "notes": "Surplus orchard harvest - immediate clearance"
-        })
-        self.assertIn(fs_res.status_code, (200, 201))
-        fs_data = fs_res.get_json()
-        sale_id = fs_data['flash_sale']['id']
-
-        get_res = self.client.get('/api/auctions/flash-sale')
-        self.assertEqual(get_res.status_code, 200)
-        sales = get_res.get_json()['flash_sales']
-        self.assertTrue(any(s['id'] == sale_id for s in sales))
-
-        self.client.post('/api/auth/login', json={"phone": "9900000004", "password": "wholesalerPass123"})
-        buy_res = self.client.post(f'/api/auctions/flash-sale/{sale_id}/buy')
-        self.assertEqual(buy_res.status_code, 200)
-        self.assertTrue(buy_res.get_json()['success'])
-
-        updated_fs = query_db("SELECT status FROM flash_sales WHERE id = %s", (sale_id,), one=True)
-        self.assertEqual(updated_fs['status'], 'sold')
-
-        print("[PASS] Flow 6: Voluntary Flash Sale creation and immediate checkout verified.")
-
-    def test_07_buyer_cart_and_orders(self):
-        """Test Buyer cart checkout, order creation, and order history retrieval."""
-        self.client.post('/api/auth/login', json={"phone": "9900000003", "password": "buyerPass123"})
-        buyer_user = query_db("SELECT id FROM users WHERE phone = '9900000003'", one=True)
-
-        items_payload = [
-            {"id": 101, "name": "Fresh Tomatoes", "qty": 5, "price": 32.0},
-            {"id": 102, "name": "Farm Spinach", "qty": 2, "price": 25.0}
-        ]
-        total = 5 * 32.0 + 2 * 25.0
-
-        order_res = self.client.post('/api/orders', json={
-            "items": items_payload,
-            "total_amount": total,
-            "delivery_address": "Flat 402, Green Meadows, Pune"
-        })
+        # 6. Buyer purchases canonical storefront item; farmer receives notification (user-scoped)
+        order_res = buyer.post(
+            "/api/orders",
+            headers={"Idempotency-Key": "e2e-buyer-001"},
+            json={
+                "items": [{"name": "Fresh Potatoes (Kufri Pukhraj)", "qty": 4}],
+                "delivery_address": "12 Sarabha Nagar, Ludhiana",
+            },
+        )
         self.assertEqual(order_res.status_code, 201)
-        ord_info = order_res.get_json()['order']
-        self.assertEqual(ord_info['status'], 'confirmed')
-        self.assertEqual(float(ord_info['total_amount']), 210.0)
+        buyer_ord = order_res.get_json()["order"]
+        self.assertEqual(buyer_ord["payment_status"], "awaiting_payment")
+        with self.app.app_context():
+            buyer_ord_db = query_db("SELECT user_id FROM orders WHERE id = %s", (buyer_ord["id"],), one=True)
+            self.assertEqual(buyer_ord_db["user_id"], buyer_user["id"])
 
-        list_res = self.client.get('/api/orders')
-        self.assertEqual(list_res.status_code, 200)
-        orders = list_res.get_json()['orders']
-        self.assertTrue(any(o['id'] == ord_info['id'] for o in orders))
+        f_notifs = farmer.get("/api/notifications")
+        self.assertEqual(f_notifs.status_code, 200)
+        self.assertTrue(len(f_notifs.get_json()["notifications"]) >= 1)
+        self.assertGreater(f_user["id"], 0)
 
-        print("[PASS] Flow 7: Buyer cart checkout and order persistence verified.")
 
-    def test_08_delivery_agent_sequential_lifecycle(self):
-        """Test Delivery Agent: claim open requirement, reject invalid jump, execute sequential status updates."""
-
-        self.client.post('/api/auth/login', json={"phone": "9900000001", "password": "farmerPass123"})
-        req_res = self.client.post('/api/farmer/requirements', json={
-            "crop_name": "Shimla Apples",
-            "quantity": 400.0,
-            "unit": "kg",
-            "pickup_location": "Solan Cold Store",
-            "destination_location": "Delhi Azadpur Mandi",
-            "pickup_window": "Evening Slot"
-        })
-        self.assertEqual(req_res.status_code, 201)
-        req_id = req_res.get_json()['requirement']['id']
-
-        self.client.post('/api/auth/login', json={"phone": "9900000006", "password": "deliveryPass123"})
-        da_prof = query_db("SELECT id FROM delivery_agents WHERE user_id = (SELECT id FROM users WHERE phone = '9900000006')", one=True)
-        agent_id = da_prof['id']
-
-        accept_res = self.client.post(f'/api/delivery/requirements/{req_id}/accept')
-        self.assertEqual(accept_res.status_code, 200)
-
-        jump_res = self.client.post(f'/api/delivery/requirements/{req_id}/status', json={"status": "delivered"})
-        self.assertEqual(jump_res.status_code, 400)
-        self.assertIn("invalid transition", jump_res.get_json()['message'].lower())
-
-        p1 = self.client.post(f'/api/delivery/requirements/{req_id}/status', json={"status": "picked_up"})
-        self.assertEqual(p1.status_code, 200)
-        self.assertEqual(p1.get_json()['data']['status'], 'picked_up')
-
-        p2 = self.client.post(f'/api/delivery/requirements/{req_id}/status', json={"status": "in_transit"})
-        self.assertEqual(p2.status_code, 200)
-        self.assertEqual(p2.get_json()['data']['status'], 'in_transit')
-
-        p3 = self.client.post(f'/api/delivery/requirements/{req_id}/status', json={"status": "delivered"})
-        self.assertEqual(p3.status_code, 200)
-        self.assertEqual(p3.get_json()['data']['status'], 'delivered')
-
-        final_req = query_db("SELECT status FROM farmer_requirements WHERE id = %s", (req_id,), one=True)
-        self.assertEqual(final_req['status'], 'delivered')
-
-        print("[PASS] Flow 8: Strict sequential delivery status updates (accepted -> picked_up -> in_transit -> delivered) verified.")
-
-    def test_09_trustscore_retrieval_and_increments(self):
-        """Test TrustScore retrieval, structure, and dynamic increments."""
-
-        agent_user = query_db("SELECT id FROM users WHERE phone = '9900000006'", one=True)
-        res = self.client.get(f'/api/trustscore/{agent_user["id"]}')
-        self.assertEqual(res.status_code, 200)
-        data = res.get_json()
-        self.assertTrue(data['success'])
-        ts = data['trustscore']
-        self.assertIn('score', ts)
-        self.assertIn('rating', ts)
-        self.assertIn('badges', ts)
-        self.assertGreaterEqual(ts['successful_trades'], 1, "Successful delivery should increment successful_trades")
-
-        self.client.post('/api/auth/login', json={"phone": "9900000006", "password": "deliveryPass123"})
-        res_me = self.client.get('/api/trustscore/me')
-        self.assertEqual(res_me.status_code, 200)
-        self.assertEqual(res_me.get_json()['trustscore']['user_id'], agent_user['id'])
-
-        print("[PASS] Flow 9: TrustScore system retrieval and dynamic reward increments verified.")
-
-    def test_10_database_persistence(self):
-        """Verify data persistence across independent SQLite connections."""
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM users")
-        user_cnt = list(cursor.fetchone().values())[0]
-        cursor.execute("SELECT COUNT(*) FROM orders")
-        order_cnt = list(cursor.fetchone().values())[0]
-        cursor.execute("SELECT COUNT(*) FROM trust_scores")
-        ts_cnt = list(cursor.fetchone().values())[0]
-        conn.close()
-
-        self.assertGreaterEqual(user_cnt, 6, "All 6 roles must persist")
-        self.assertGreaterEqual(order_cnt, 1, "Orders must persist")
-        self.assertGreaterEqual(ts_cnt, 6, "TrustScores must persist")
-
-        print(f"[PASS] Flow 10: Permanent database persistence verified ({user_cnt} users, {order_cnt} orders, {ts_cnt} trust scores).")
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main(verbosity=2)

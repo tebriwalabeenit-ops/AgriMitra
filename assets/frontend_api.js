@@ -3,13 +3,29 @@
 (function () {
   'use strict';
 
-  const isFlaskHosted = (window.location.protocol === 'http:' || window.location.protocol === 'https:') && (window.location.port === '5000' || window.location.port === '');
-  const API_BASE = isFlaskHosted ? '' : 'http://127.0.0.1:5000';
+  const isFileOrigin = window.location.protocol === 'file:';
+  const API_BASE = isFileOrigin ? 'http://127.0.0.1:5000' : '';
 
   function apiUrl(endpoint) {
     if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) return endpoint;
     const cleanEndpoint = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
     return `${API_BASE}${cleanEndpoint}`;
+  }
+
+  function apiFetch(endpoint, options = {}) {
+    return fetch(apiUrl(endpoint), {
+      credentials: 'include',
+      ...options
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function getLocalAuctions() {
@@ -184,7 +200,7 @@
     updateTimerDisplay(remainingSeconds);
     updateCloseTimeDisplay(remainingSeconds);
 
-    fetch(apiUrl(`/api/auctions/${auctionId}`))
+    apiFetch(`/api/auctions/${auctionId}`)
       .then(res => res.json())
       .then(data => {
         if (data && data.success && data.auction) {
@@ -233,7 +249,9 @@
     if (!selectedSession) return;
 
     console.log('[KrishiLink] Initializing Distributor Live Bidding Console...');
-    const auctionId = 1;
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramAuctionId = parseInt(urlParams.get('auction_id') || urlParams.get('id') || '1', 10);
+    const auctionId = Number.isFinite(paramAuctionId) && paramAuctionId > 0 ? paramAuctionId : 1;
 
     const highestBidVal = selectedSession.querySelector('.highest-bid-value');
     const highestBidBidder = selectedSession.querySelector('.highest-bid-bidder strong');
@@ -245,7 +263,7 @@
     const quickBidBtns = selectedSession.querySelectorAll('.btn-quick-bid');
     const timerDisplay = selectedSession.querySelector('.live-timer-counter');
 
-    let currentHighest = 32.50;
+    let currentHighest = 0;
     let minIncrement = 0.50;
 
     initLiveMandiTimerAndClock({
@@ -264,12 +282,14 @@
     });
 
     function updateBidDisplay(highest, bidderName, minNext) {
-      currentHighest = parseFloat(highest);
+      const parsed = parseFloat(highest);
+      if (!Number.isFinite(parsed)) return;
+      currentHighest = parsed;
       if (highestBidVal) highestBidVal.textContent = `₹${currentHighest.toFixed(2)}/kg`;
-      if (highestBidBidder) highestBidBidder.textContent = bidderName || 'Anonymous Bidder';
-      if (bidderTag) bidderTag.textContent = `Leading: ${bidderName || 'Anonymous'}`;
+      if (highestBidBidder) highestBidBidder.textContent = bidderName || 'Verified Bidder';
+      if (bidderTag) bidderTag.textContent = `Leading: ${bidderName || 'Verified Bidder'}`;
 
-      const calculatedMin = minNext || (currentHighest + minIncrement);
+      const calculatedMin = minNext && Number.isFinite(Number(minNext)) ? Number(minNext) : (currentHighest + minIncrement);
       if (minNextBidLabel) minNextBidLabel.textContent = `₹${calculatedMin.toFixed(2)}/kg`;
       if (bidInput) {
         bidInput.min = calculatedMin.toFixed(2);
@@ -277,42 +297,89 @@
       }
     }
 
+    apiFetch(`/api/auctions/${auctionId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.success && data.auction) {
+          const auc = data.auction;
+          minIncrement = Number(auc.min_increment) || 0.50;
+          const topBid = Number(auc.current_highest_bid || auc.starting_price || 0);
+          updateBidDisplay(topBid, auc.leading_bidder_tag || auc.leading_bidder_name || 'Opening Floor', topBid + minIncrement);
+          if (auc.status === 'closed' && placeBidBtn) {
+            placeBidBtn.disabled = true;
+            placeBidBtn.textContent = 'SESSION CONCLUDED';
+            placeBidBtn.style.opacity = '0.6';
+          }
+          if (Array.isArray(auc.recent_bids) && auc.recent_bids.length > 0 && bidFeedList) {
+            bidFeedList.innerHTML = '';
+            auc.recent_bids.forEach((b, idx) => {
+              const row = document.createElement('div');
+              row.className = idx === 0 ? 'bid-feed-item latest-bid' : 'bid-feed-item';
+              const tagSafe = escapeHtml(b.bidder_tag || 'Verified Bidder');
+              const timeSafe = escapeHtml(b.formatted_time || 'Recent');
+              const leadingHtml = idx === 0 ? ' <span style="font-size: 0.7rem; color: #1B5E20; font-weight: var(--font-weight-bold); margin-left: 4px;">(Leading)</span>' : '';
+              row.innerHTML = `
+                <div class="bid-feed-bidder">${tagSafe}${leadingHtml}</div>
+                <div class="bid-feed-price">₹${Number(b.bid_amount).toFixed(2)}/kg</div>
+                <div class="bid-feed-time">${timeSafe}</div>
+              `;
+              bidFeedList.appendChild(row);
+            });
+          }
+        }
+      })
+      .catch(err => console.warn('[KrishiLink] Could not load initial auction state:', err));
+
     const sseUrl = apiUrl(`/api/auctions/${auctionId}/stream`);
     console.log(`[KrishiLink] Connecting SSE stream to ${sseUrl}`);
 
+    function handleIncomingBidEvent(data) {
+      const bidAmt = parseFloat(data.amount ?? data.highest_bid ?? data.bid_amount);
+      if (!Number.isFinite(bidAmt)) return;
+      const bName = data.bidder_name || data.highest_bidder_tag || data.bidder_tag || 'Verified Bidder';
+      updateBidDisplay(bidAmt, bName, bidAmt + minIncrement);
+
+      const nowTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+      if (bidFeedList) {
+        const newFeedItem = document.createElement('div');
+        newFeedItem.className = 'bid-feed-item latest-bid';
+        newFeedItem.innerHTML = `
+          <div class="bid-feed-bidder">
+            ${escapeHtml(bName)} <span style="font-size: 0.7rem; color: #1B5E20; font-weight: var(--font-weight-bold); margin-left: 4px;">(Leading)</span>
+          </div>
+          <div class="bid-feed-price">₹${bidAmt.toFixed(2)}/kg</div>
+          <div class="bid-feed-time">${escapeHtml(nowTimeStr)} (Live)</div>
+        `;
+        bidFeedList.querySelectorAll('.latest-bid').forEach(item => {
+          item.classList.remove('latest-bid');
+          const oldLeadingBadge = item.querySelector('.bid-feed-bidder span');
+          if (oldLeadingBadge) oldLeadingBadge.remove();
+        });
+        bidFeedList.insertBefore(newFeedItem, bidFeedList.firstChild);
+      }
+      showNotification(`New leading bid: ₹${bidAmt.toFixed(2)}/kg by ${bName}`, 'info', 3000);
+    }
+
+    function handleStatusEvent(data) {
+      if (data.status === 'closed' || data.type === 'auction_ended') {
+        if (timerDisplay) timerDisplay.textContent = 'CONCLUDED';
+        if (placeBidBtn) {
+          placeBidBtn.disabled = true;
+          placeBidBtn.textContent = 'SESSION CONCLUDED';
+          placeBidBtn.style.opacity = '0.6';
+        }
+        const finalPrice = data.final_price ?? data.winning_bid ?? currentHighest;
+        showNotification(`Auction concluded. Winning bid: ₹${finalPrice}/kg`, 'success', 8000);
+      }
+    }
+
     try {
-      const eventSource = new EventSource(sseUrl);
+      const eventSource = new EventSource(sseUrl, { withCredentials: true });
+      window.addEventListener('beforeunload', () => eventSource.close());
 
       eventSource.addEventListener('bid', (e) => {
         try {
-          const data = JSON.parse(e.data);
-          console.log('[KrishiLink SSE] New live bid received:', data);
-
-          updateBidDisplay(data.amount, data.bidder_name, data.amount + minIncrement);
-
-          const nowTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-
-          if (bidFeedList) {
-            const newFeedItem = document.createElement('div');
-            newFeedItem.className = 'bid-feed-item latest-bid';
-            newFeedItem.innerHTML = `
-              <div class="bid-feed-bidder">
-                ${data.bidder_name} <span style="font-size: 0.7rem; color: #1B5E20; font-weight: var(--font-weight-bold); margin-left: 4px;">(Leading)</span>
-              </div>
-              <div class="bid-feed-price">₹${parseFloat(data.amount).toFixed(2)}/kg</div>
-              <div class="bid-feed-time">${nowTimeStr} (Live)</div>
-            `;
-
-            bidFeedList.querySelectorAll('.latest-bid').forEach(item => {
-              item.classList.remove('latest-bid');
-              const oldLeadingBadge = item.querySelector('.bid-feed-bidder span');
-              if (oldLeadingBadge) oldLeadingBadge.remove();
-            });
-
-            bidFeedList.insertBefore(newFeedItem, bidFeedList.firstChild);
-          }
-
-          showNotification(`New leading bid: ₹${parseFloat(data.amount).toFixed(2)}/kg by ${data.bidder_name}`, 'info', 3000);
+          handleIncomingBidEvent(JSON.parse(e.data));
         } catch (err) {
           console.error('[KrishiLink] Error parsing SSE bid event:', err);
         }
@@ -320,20 +387,22 @@
 
       eventSource.addEventListener('status', (e) => {
         try {
-          const data = JSON.parse(e.data);
-          if (data.status === 'closed') {
-            if (timerDisplay) timerDisplay.textContent = 'CONCLUDED';
-            if (placeBidBtn) {
-              placeBidBtn.disabled = true;
-              placeBidBtn.textContent = 'SESSION CONCLUDED';
-              placeBidBtn.style.opacity = '0.6';
-            }
-            showNotification(`Auction concluded. Winning bid: ₹${data.final_price || currentHighest}/kg`, 'success', 8000);
-          }
+          handleStatusEvent(JSON.parse(e.data));
         } catch (err) {
           console.error('[KrishiLink] Error parsing SSE status event:', err);
         }
       });
+
+      eventSource.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data.type === 'new_bid' || data.amount || data.highest_bid) {
+            handleIncomingBidEvent(data);
+          } else if (data.type === 'auction_ended' || data.status === 'closed') {
+            handleStatusEvent(data);
+          }
+        } catch (_) {}
+      };
 
       eventSource.onerror = (err) => {
         console.warn('[KrishiLink] SSE stream connection note (retrying automatically if active):', err);
@@ -365,7 +434,7 @@
         placeBidBtn.textContent = 'SUBMITTING...';
 
         try {
-          const response = await fetch(apiUrl(`/api/auctions/${auctionId}/bids`), {
+          const response = await apiFetch(`/api/auctions/${auctionId}/bids`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -374,23 +443,21 @@
             body: JSON.stringify({ bid_amount: amount })
           });
 
-          const resData = await response.json();
+          const resData = await response.json().catch(() => ({}));
 
           if (response.ok && resData.success) {
+            const newHighest = resData.data?.current_highest_bid ?? resData.highest_bid ?? amount;
+            const newBidder = resData.data?.bidder_tag ?? resData.bid?.bidder_name ?? 'You';
             showNotification(`Bid of ₹${amount.toFixed(2)}/kg placed successfully!`, 'success');
-            updateBidDisplay(resData.highest_bid, resData.bid.bidder_name, resData.highest_bid + minIncrement);
+            updateBidDisplay(newHighest, newBidder, newHighest + minIncrement);
+          } else if (response.status === 401 || response.status === 403) {
+            showNotification(resData.message || 'Please log in with a Distributor or Wholesaler account to place official bids.', 'error');
           } else {
-
-            if (response.status === 401 || (resData.message && resData.message.includes('Distributor login required'))) {
-              showNotification('Please log in with a Distributor account to place official bids.', 'error');
-            } else {
-              showNotification(resData.message || 'Bid rejected by system.', 'error');
-            }
+            showNotification(resData.message || 'Bid rejected by system.', 'error');
           }
         } catch (netErr) {
-          console.warn('[KrishiLink] Backend offline, placing local demo bid:', netErr);
-          updateBidDisplay(amount, 'You (Verified Wholesaler)', amount + minIncrement);
-          showNotification(`Bid of ₹${amount.toFixed(2)}/kg placed successfully!`, 'success');
+          console.error('[KrishiLink] Network error placing bid:', netErr);
+          showNotification('Unable to reach auction server. Bid was not placed.', 'error');
         } finally {
           placeBidBtn.disabled = false;
           placeBidBtn.textContent = 'PLACE BID';
@@ -494,7 +561,7 @@
       }
     }
 
-    fetch(apiUrl(`/api/auctions/${auctionId}`))
+    apiFetch(`/api/auctions/${auctionId}`)
       .then(res => res.json())
       .then(data => {
         if (data && data.success && data.auction) {
@@ -560,99 +627,69 @@
       });
     }
 
-    let sseActive = false;
     if (!isUpcoming) {
       try {
-        const eventSource = new EventSource(apiUrl(`/api/auctions/${auctionId}/stream`));
+        const eventSource = new EventSource(apiUrl(`/api/auctions/${auctionId}/stream`), { withCredentials: true });
+        window.addEventListener('beforeunload', () => eventSource.close());
+
+        const onFpoBid = (data) => {
+          const parsedAmt = parseFloat(data.amount ?? data.highest_bid ?? data.bid_amount);
+          if (!Number.isFinite(parsedAmt)) return;
+          const amount = parsedAmt.toFixed(2);
+          const bName = data.bidder_name || data.highest_bidder_tag || data.bidder_tag || 'Verified Bidder';
+          currentHighestBid = parseFloat(amount);
+
+          if (highestBidDisplay) highestBidDisplay.textContent = `₹${amount}/kg`;
+          if (leadingBidderSpan) leadingBidderSpan.textContent = bName;
+
+          totalBids += 1;
+          if (totalBidsCountElem) totalBidsCountElem.textContent = totalBids;
+          if (summaryCards.length >= 3) summaryCards[2].textContent = `₹${amount}`;
+
+          const nowTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+          if (recentBidsFeed) {
+            const newRow = document.createElement('div');
+            newRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background-color: #EBF4ED; border: 1px solid #A5D6A7; border-radius: var(--radius-md); animation: fadeIn 0.4s ease; margin-bottom: 8px;';
+            newRow.innerHTML = `
+              <div>
+                <div style="font-weight: var(--font-weight-bold); color: #1B5E20; font-size: var(--font-size-base);">
+                  ${escapeHtml(bName)} <span style="font-size: 0.7rem; background-color: #1B5E20; color: #FFFFFF; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">CURRENT LEADER</span>
+                </div>
+                <div style="font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: 2px;">${escapeHtml(nowTimeStr)} (Live) · Verified Bid</div>
+              </div>
+              <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-primary);">
+                ₹${amount}/kg
+              </div>
+            `;
+            recentBidsFeed.insertBefore(newRow, recentBidsFeed.firstChild);
+          }
+
+          showNotification(`[FPO Monitor] New high bid: ₹${amount}/kg from ${bName}`, 'success');
+        };
 
         eventSource.addEventListener('bid', (e) => {
           try {
-            sseActive = true;
-            const data = JSON.parse(e.data);
-            const amount = parseFloat(data.amount).toFixed(2);
-            currentHighestBid = parseFloat(amount);
-
-            if (highestBidDisplay) highestBidDisplay.textContent = `₹${amount}/kg`;
-            if (leadingBidderSpan) leadingBidderSpan.textContent = data.bidder_name || 'Verified Bidder';
-
-            totalBids += 1;
-            if (totalBidsCountElem) totalBidsCountElem.textContent = totalBids;
-            if (summaryCards.length >= 3) summaryCards[2].textContent = `₹${amount}`;
-
-            const nowTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-
-            if (recentBidsFeed) {
-              const newRow = document.createElement('div');
-              newRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background-color: #EBF4ED; border: 1px solid #A5D6A7; border-radius: var(--radius-md); animation: fadeIn 0.4s ease; margin-bottom: 8px;';
-              newRow.innerHTML = `
-                <div>
-                  <div style="font-weight: var(--font-weight-bold); color: #1B5E20; font-size: var(--font-size-base);">
-                    ${data.bidder_name} <span style="font-size: 0.7rem; background-color: #1B5E20; color: #FFFFFF; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">CURRENT LEADER</span>
-                  </div>
-                  <div style="font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: 2px;">${nowTimeStr} (Live) · Verified Bid</div>
-                </div>
-                <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-primary);">
-                  ₹${amount}/kg
-                </div>
-              `;
-              recentBidsFeed.insertBefore(newRow, recentBidsFeed.firstChild);
-            }
-
-            showNotification(`[FPO Monitor] New high bid: ₹${amount}/kg from ${data.bidder_name}`, 'success');
+            onFpoBid(JSON.parse(e.data));
           } catch (err) {
             console.error('[KrishiLink FPO Monitor] SSE parse error:', err);
           }
+        });
+
+        eventSource.addEventListener('status', (e) => {
+          try {
+            const data = JSON.parse(e.data);
+            if (data.status === 'closed' || data.type === 'auction_ended') {
+              const timerCounter = document.getElementById('live-timer-fpo') || document.querySelector('.live-timer-counter');
+              if (timerCounter) timerCounter.textContent = 'CONCLUDED';
+              showNotification('[FPO Monitor] Auction concluded.', 'success', 6000);
+            }
+          } catch (_) {}
         });
       } catch (err) {
         console.warn('[KrishiLink] FPO SSE stream unavailable:', err);
       }
     }
-
-    const simulatedBidders = [
-      'Bidder #302 (Kisan Agrotech)',
-      'Bidder #149 (Punjab Grain Hub)',
-      'Bidder #418 (Delhi Wholesale Mandi)',
-      'Bidder #205 (Reliance Agri Retail)',
-      'Bidder #388 (Kisan Super Food)',
-      'Bidder #112 (Shree Ram Traders)'
-    ];
-
-    setInterval(() => {
-      if (sseActive || isUpcoming) return;
-      currentHighestBid = +(currentHighestBid + minIncrement).toFixed(2);
-      totalBids += 1;
-      const bidderFull = simulatedBidders[Math.floor(Math.random() * simulatedBidders.length)];
-      const bidderTag = bidderFull.split(' ')[0];
-
-      if (highestBidDisplay) highestBidDisplay.textContent = `₹${currentHighestBid.toFixed(2)}/kg`;
-      if (leadingBidderSpan) leadingBidderSpan.textContent = bidderTag;
-      if (totalBidsCountElem) totalBidsCountElem.textContent = totalBids;
-      if (summaryCards.length >= 3) summaryCards[2].textContent = `₹${currentHighestBid.toFixed(2)}`;
-
-      const nowTimeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-
-      if (recentBidsFeed) {
-        const newRow = document.createElement('div');
-        newRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background-color: #EBF4ED; border: 1px solid #A5D6A7; border-radius: var(--radius-md); animation: fadeIn 0.3s ease; margin-bottom: 8px;';
-        newRow.innerHTML = `
-          <div>
-            <div style="font-weight: var(--font-weight-bold); color: #1B5E20; font-size: var(--font-size-base);">
-              ${bidderFull} <span style="font-size: 0.7rem; background-color: #1B5E20; color: #FFFFFF; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">CURRENT LEADER</span>
-            </div>
-            <div style="font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: 2px;">${nowTimeStr} (Live) · Verified Mandi Bid</div>
-          </div>
-          <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-primary);">
-            ₹${currentHighestBid.toFixed(2)}/kg
-          </div>
-        `;
-        recentBidsFeed.insertBefore(newRow, recentBidsFeed.firstChild);
-      }
-
-      if (localAuction) {
-        localAuction.current_highest_bid = currentHighestBid;
-        saveLocalAuction(localAuction);
-      }
-    }, 9500);
   }
 
   function initFpoLiveBidding() {
@@ -884,35 +921,20 @@
       }
     }
 
-    const localAuctions = getLocalAuctions();
-    if (localAuctions.length > 0) {
-      renderAuctions(localAuctions);
-    }
-
-    fetch(apiUrl('/api/fpo/auctions'))
-      .then(res => res.json())
-      .then(data => {
-        if (!data || !data.success || !Array.isArray(data.auctions)) return;
-        const merged = [];
-        const seenIds = new Set();
-        const seenLots = new Set();
-
-        data.auctions.forEach(ba => {
-          merged.push(ba);
-          seenIds.add(String(ba.id));
-          if (ba.lot_code) seenLots.add(ba.lot_code);
-        });
-
-        localAuctions.forEach(la => {
-          if (!seenIds.has(String(la.id)) && (!la.lot_code || !seenLots.has(la.lot_code))) {
-            merged.push(la);
+    apiFetch('/api/fpo/auctions')
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            console.warn('[KrishiLink] FPO authentication required for auctions list.');
           }
-        });
-
-        renderAuctions(merged);
+          return;
+        }
+        if (!data || !data.success || !Array.isArray(data.auctions)) return;
+        renderAuctions(data.auctions);
       })
       .catch(err => {
-        console.log('[KrishiLink] Serving FPO auctions from local cache:', err);
+        console.warn('[KrishiLink] Failed loading FPO auctions:', err);
       });
   }
 
@@ -1199,9 +1221,9 @@
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-        const res = await fetch(apiUrl('/api/fpo/auctions'), {
+        const res = await apiFetch('/api/fpo/auctions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify(payload),
@@ -1213,7 +1235,7 @@
 
         if (res.ok && data.success) {
           const lotCode = (data.auction && data.auction.lot_code) || data.lot_code || `TRD-${productName.slice(0, 3).toUpperCase()}-101`;
-          const auctionId = (data.auction && data.auction.id) || data.auction_id || Date.now();
+          const auctionId = (data.auction && data.auction.id) || data.auction_id;
           const imgUrl = (data.auction && data.auction.image_url) || data.image_url || selectedImageDataUrl || getProduceImage(productName);
           const backendStatus = (data.auction && data.auction.status) || data.status || (isFuture ? 'upcoming' : 'active');
           const dateFmt = (data.auction && data.auction.start_date_formatted) || startDateFormatted;
@@ -1222,55 +1244,20 @@
           completeSessionCreation(auctionId, lotCode, imgUrl, backendStatus, dateFmt, timeFmt, durFmt);
           return;
         }
+        showNotification(data.message || 'Could not create live bidding session. Please ensure you are logged in as FPO.', 'error');
       } catch (err) {
-        console.warn('[KrishiLink] Note on backend network request; proceeding with local mandi session:', err);
+        console.error('[KrishiLink] Failed creating auction session:', err);
+        showNotification('Unable to connect to server. Bidding session was not created.', 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create Live Bidding Session';
+        }
       }
-
-      const lotNum = Math.floor(100 + Math.random() * 900);
-      const cleanPrefix = (productName.replace(/[^a-zA-Z]/g, '').slice(0, 3) || 'AGR').toUpperCase();
-      const lotCode = `TRD-${cleanPrefix}-${lotNum}`;
-      const auctionId = Date.now();
-      completeSessionCreation(auctionId, lotCode, selectedImageDataUrl || getProduceImage(productName), isFuture ? 'upcoming' : 'active');
     });
   }
 
   function initDeliveryDashboard() {
-    const selectFmBtn = document.querySelector('label[for="select-fm24081"]');
-    if (!selectFmBtn) return;
-
-    console.log('[KrishiLink] Wiring Delivery Agent requirement selection (#FM-24081)...');
-
-    selectFmBtn.addEventListener('click', async (e) => {
-
-      const requirementId = 1;
-
-      try {
-        const res = await fetch(apiUrl(`/api/delivery/requirements/${requirementId}/accept`), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' }
-        });
-
-        const data = await res.json();
-
-        if (res.ok && data.success) {
-          showNotification('Requirement #FM-24081 successfully assigned to you!', 'success');
-        } else {
-          if (res.status === 409 || (data.message && data.message.includes('already accepted'))) {
-            showNotification('Notice: This delivery requirement has already been accepted by another agent.', 'error');
-
-            const checkbox = document.getElementById('select-fm24081');
-            if (checkbox) checkbox.checked = false;
-          } else if (res.status === 401) {
-            showNotification('Session notice: Accepting requirement in demo mode.', 'info');
-          } else {
-            showNotification(data.message || 'Could not claim delivery.', 'error');
-          }
-        }
-      } catch (err) {
-        console.warn('[KrishiLink] Delivery accept API call notice:', err);
-      }
-    });
-
     initDeliveryRouteMap();
   }
 
@@ -1281,87 +1268,37 @@
 
     console.log('[KrishiLink] Initializing Delivery Agent Corridor Navigation Map...');
 
-    const defaultRouteData = {
+    let routeData = {
       corridor: {
-        name: "NH 703 Agricultural Transit Corridor",
-        route_title: "Jalandhar → Nakodar → Phagwara",
-        status: "On Schedule",
-        total_distance_km: 47.0,
-        completed_distance_km: 18.6,
-        remaining_distance_km: 28.4,
-        estimated_duration: "2h 15m"
+        name: 'No active corridor assigned',
+        route_title: 'Accept a delivery requirement to begin route tracking',
+        status: 'Idle',
+        total_distance_km: 0,
+        completed_distance_km: 0,
+        remaining_distance_km: 0,
+        estimated_duration: '—'
       },
       vehicle: {
-        agent_name: "Ramesh Kumar",
-        agent_code: "AM-DA-1047",
-        vehicle_type: "Tata Ace",
-        vehicle_number: "PB 08 AX 4821",
-        telemetry: {
-          lat: 31.1852,
-          lng: 75.5124,
-          speed_kmh: 42.0,
-          heading: "South-West",
-          landmark: "Near Shankar Village, NH 703"
-        }
+        agent_name: 'Delivery Partner',
+        agent_code: '—',
+        vehicle_type: 'Registered Vehicle',
+        vehicle_number: '—',
+        telemetry: null
       },
-      waypoints: [
-        {
-          stop_number: 1,
-          name: "Jalandhar Farmer Hub",
-          type: "pickup",
-          badge: "Collection Point",
-          status: "completed",
-          coordinates: [31.3260, 75.5762],
-          time_label: "Dep: 10:15 AM",
-          details: "Loaded 354 kg Tomatoes (Harpreet Singh)"
-        },
-        {
-          stop_number: 2,
-          name: "FreshKart FPO, Nakodar",
-          type: "current",
-          badge: "Current Active Stop",
-          status: "active",
-          coordinates: [31.1274, 75.4720],
-          time_label: "ETA: 10:45 AM",
-          details: "Delivery handoff for 354 kg Tomatoes (FM-24081)"
-        },
-        {
-          stop_number: 3,
-          name: "Punjab Agro Wholesale, Phagwara",
-          type: "destination",
-          badge: "Wholesale Mandi",
-          status: "upcoming",
-          coordinates: [31.2240, 75.7708],
-          time_label: "ETA: 12:30 PM",
-          details: "Delivery handoff for 500 kg Potatoes (FM-24082)"
-        }
-      ],
-      corridor_path: [
-        [31.3260, 75.5762],
-        [31.2850, 75.5450],
-        [31.2320, 75.5120],
-        [31.1852, 75.5124],
-        [31.1510, 75.4950],
-        [31.1274, 75.4720],
-        [31.1410, 75.5480],
-        [31.1720, 75.6450],
-        [31.2010, 75.7180],
-        [31.2240, 75.7708]
-      ]
+      waypoints: [],
+      corridor_path: []
     };
 
-    let routeData = defaultRouteData;
-
     try {
-      const res = await fetch(apiUrl('/api/delivery/route'));
+      const res = await apiFetch('/api/delivery/route');
       if (res.ok) {
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (json.success && json.corridor) {
           routeData = json;
         }
       }
     } catch (e) {
-      console.log('[KrishiLink] Route API offline, using local corridor fallback.');
+      console.warn('[KrishiLink] Unable to load delivery route telemetry:', e);
     }
 
     function createPinIcon(num, type) {
@@ -1416,6 +1353,12 @@
     let mainRouteLine = null;
     let truckMarker = null;
 
+    const defaultCenter = [20.5937, 78.9629];
+    const hasPath = Array.isArray(routeData.corridor_path) && routeData.corridor_path.length > 0;
+    const telemetry = routeData.vehicle && routeData.vehicle.telemetry;
+    const hasTelemetry = telemetry && typeof telemetry.lat === 'number' && typeof telemetry.lng === 'number';
+    const initialCenter = hasTelemetry ? [telemetry.lat, telemetry.lng] : (hasPath ? routeData.corridor_path[0] : defaultCenter);
+
     if (routeMapEl && typeof L !== 'undefined') {
       if (routeMapEl._leaflet_id) {
         console.log('[KrishiLink] Delivery route map already initialized.');
@@ -1423,54 +1366,63 @@
         mainMap = L.map('delivery-route-map', {
           scrollWheelZoom: true,
           zoomControl: true
-        }).setView([31.22, 75.58], 11);
+        }).setView(initialCenter, hasTelemetry || hasPath ? 11 : 5);
 
         attachRobustTileLayer(mainMap);
 
-        mainRouteLine = L.polyline(routeData.corridor_path, {
-          color: '#15803d',
-          weight: 5,
-          opacity: 0.85,
-          lineJoin: 'round'
-        }).addTo(mainMap);
+        if (hasPath) {
+          mainRouteLine = L.polyline(routeData.corridor_path, {
+            color: '#15803d',
+            weight: 5,
+            opacity: 0.85,
+            lineJoin: 'round'
+          }).addTo(mainMap);
 
-        L.polyline(routeData.corridor_path, {
-          color: '#86efac',
-          weight: 2,
-          opacity: 0.9,
-          dashArray: '6, 8'
-        }).addTo(mainMap);
+          L.polyline(routeData.corridor_path, {
+            color: '#86efac',
+            weight: 2,
+            opacity: 0.9,
+            dashArray: '6, 8'
+          }).addTo(mainMap);
+        }
 
-        routeData.waypoints.forEach(wp => {
-          const icon = createPinIcon(wp.stop_number, wp.type);
-          const marker = L.marker(wp.coordinates, { icon: icon }).addTo(mainMap);
+        if (Array.isArray(routeData.waypoints)) {
+          routeData.waypoints.forEach(wp => {
+            if (!Array.isArray(wp.coordinates) || wp.coordinates.length < 2) return;
+            const icon = createPinIcon(wp.stop_number, wp.type);
+            const marker = L.marker(wp.coordinates, { icon: icon }).addTo(mainMap);
 
-          const popupContent = `
-            <div style="font-family: inherit; min-width: 170px; padding: 4px;">
-              <div style="font-size: 0.72rem; font-weight: 700; color: #166534; text-transform: uppercase;">Stop ${wp.stop_number} • ${wp.badge}</div>
-              <div style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 2px 0 4px;">${wp.name}</div>
-              <div style="font-size: 0.78rem; color: #475569;">${wp.details}</div>
-              <div style="font-size: 0.75rem; font-weight: 600; color: #b45309; margin-top: 4px;">${wp.time_label}</div>
+            const popupContent = `
+              <div style="font-family: inherit; min-width: 170px; padding: 4px;">
+                <div style="font-size: 0.72rem; font-weight: 700; color: #166534; text-transform: uppercase;">Stop ${escapeHtml(wp.stop_number)} • ${escapeHtml(wp.badge)}</div>
+                <div style="font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 2px 0 4px;">${escapeHtml(wp.name)}</div>
+                <div style="font-size: 0.78rem; color: #475569;">${escapeHtml(wp.details)}</div>
+                <div style="font-size: 0.75rem; font-weight: 600; color: #b45309; margin-top: 4px;">${escapeHtml(wp.time_label)}</div>
+              </div>
+            `;
+            marker.bindPopup(popupContent);
+            if (wp.type === 'current') {
+              marker.openPopup();
+            }
+          });
+        }
+
+        if (hasTelemetry) {
+          const truckPos = [telemetry.lat, telemetry.lng];
+          truckMarker = L.marker(truckPos, { icon: createTruckIcon() }).addTo(mainMap);
+          truckMarker.bindPopup(`
+            <div style="font-family: inherit; padding: 4px;">
+              <div style="font-size: 0.72rem; font-weight: 700; color: #15803d; text-transform: uppercase;">Live Vehicle Telemetry</div>
+              <div style="font-size: 0.95rem; font-weight: 700; color: #0f172a;">${escapeHtml(routeData.vehicle.vehicle_type)} (${escapeHtml(routeData.vehicle.vehicle_number)})</div>
+              <div style="font-size: 0.78rem; color: #475569; margin-top: 2px;">Driver: ${escapeHtml(routeData.vehicle.agent_name)}</div>
+              <div style="font-size: 0.75rem; color: #0369a1; font-weight: 600; margin-top: 4px;">Speed: ${escapeHtml(telemetry.speed_kmh)} km/h • ${escapeHtml(telemetry.landmark || 'GPS Active')}</div>
             </div>
-          `;
-          marker.bindPopup(popupContent);
-          if (wp.type === 'current') {
-            marker.openPopup();
-          }
-        });
+          `);
+        }
 
-        const truckPos = [routeData.vehicle.telemetry.lat, routeData.vehicle.telemetry.lng];
-        truckMarker = L.marker(truckPos, { icon: createTruckIcon() }).addTo(mainMap);
-        truckMarker.bindPopup(`
-          <div style="font-family: inherit; padding: 4px;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: #15803d; text-transform: uppercase;">Live Vehicle Telemetry</div>
-            <div style="font-size: 0.95rem; font-weight: 700; color: #0f172a;">${routeData.vehicle.vehicle_type} (${routeData.vehicle.vehicle_number})</div>
-            <div style="font-size: 0.78rem; color: #475569; margin-top: 2px;">Driver: ${routeData.vehicle.agent_name}</div>
-            <div style="font-size: 0.75rem; color: #0369a1; font-weight: 600; margin-top: 4px;">Speed: ${routeData.vehicle.telemetry.speed_kmh} km/h • ${routeData.vehicle.telemetry.landmark}</div>
-          </div>
-        `);
-
-        mainMap.fitBounds(mainRouteLine.getBounds(), { padding: [40, 40] });
+        if (mainRouteLine) {
+          mainMap.fitBounds(mainRouteLine.getBounds(), { padding: [40, 40] });
+        }
 
         const btnFit = document.getElementById('btn-fit-route');
         const btnCenter = document.getElementById('btn-center-vehicle');
@@ -1488,9 +1440,9 @@
 
         if (btnCenter) {
           btnCenter.addEventListener('click', () => {
-            if (mainMap && truckMarker) {
+            if (mainMap && truckMarker && hasTelemetry) {
               mainMap.invalidateSize();
-              mainMap.setView([routeData.vehicle.telemetry.lat, routeData.vehicle.telemetry.lng], 14, { animate: true });
+              mainMap.setView([telemetry.lat, telemetry.lng], 14, { animate: true });
               truckMarker.openPopup();
             }
             btnCenter.classList.add('active');
@@ -1510,17 +1462,21 @@
           dragging: false,
           scrollWheelZoom: false,
           doubleClickZoom: false
-        }).setView([routeData.vehicle.telemetry.lat, routeData.vehicle.telemetry.lng], 12);
+        }).setView(initialCenter, hasTelemetry ? 12 : 5);
 
         attachRobustTileLayer(miniMap);
 
-        L.polyline(routeData.corridor_path, {
-          color: '#15803d',
-          weight: 4,
-          opacity: 0.8
-        }).addTo(miniMap);
+        if (hasPath) {
+          L.polyline(routeData.corridor_path, {
+            color: '#15803d',
+            weight: 4,
+            opacity: 0.8
+          }).addTo(miniMap);
+        }
 
-        L.marker([routeData.vehicle.telemetry.lat, routeData.vehicle.telemetry.lng], { icon: createTruckIcon() }).addTo(miniMap);
+        if (hasTelemetry) {
+          L.marker([telemetry.lat, telemetry.lng], { icon: createTruckIcon() }).addTo(miniMap);
+        }
 
         overviewMapEl.style.cursor = 'pointer';
         overviewMapEl.addEventListener('click', () => {
@@ -1546,7 +1502,7 @@
     function refreshOverviewMiniMap() {
       if (miniMap) {
         miniMap.invalidateSize();
-        miniMap.setView([routeData.vehicle.telemetry.lat, routeData.vehicle.telemetry.lng], 12);
+        miniMap.setView(initialCenter, hasTelemetry ? 12 : 5);
       }
     }
 
@@ -1611,19 +1567,27 @@
     const hudNext = document.getElementById('hud-next-stop');
     const hudRem = document.getElementById('hud-rem-dist');
 
+    const nextStop = Array.isArray(routeData.waypoints)
+      ? routeData.waypoints.find(w => w.type === 'current' || w.status === 'active') || routeData.waypoints[0]
+      : null;
+
     if (hudVehicle) hudVehicle.textContent = `${routeData.vehicle.vehicle_type} (${routeData.vehicle.vehicle_number})`;
-    if (hudPos) hudPos.textContent = routeData.vehicle.telemetry.landmark;
-    if (hudNext) hudNext.textContent = `Nakodar (ETA 10:45 AM)`;
-    if (hudRem) hudRem.textContent = `${routeData.corridor.remaining_distance_km} km / ${routeData.corridor.total_distance_km} km`;
+    if (hudPos) hudPos.textContent = (telemetry && telemetry.landmark) ? telemetry.landmark : 'GPS awaiting live update';
+    if (hudNext) hudNext.textContent = nextStop ? `${nextStop.name} (${nextStop.time_label || 'Active'})` : 'No active assigned stop';
+    if (hudRem) hudRem.textContent = routeData.corridor.total_distance_km
+      ? `${routeData.corridor.remaining_distance_km} km / ${routeData.corridor.total_distance_km} km`
+      : 'No active corridor';
   }
 
   function initFarmerProduce() {
     const addProduceForm = document.getElementById('add-produce-form');
-    if (!addProduceForm) return;
+    if (!addProduceForm || addProduceForm.dataset.apiBound === 'true') return;
+    addProduceForm.dataset.apiBound = 'true';
 
     console.log('[KrishiLink] Wiring Farmer produce form to backend API...');
 
-    addProduceForm.addEventListener('submit', async () => {
+    addProduceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
       const cropNameInput = document.getElementById('crop-select');
       const cropVarietyInput = document.getElementById('crop-variety');
       const cropQtyInput = document.getElementById('crop-qty');
@@ -1641,19 +1605,22 @@
       };
 
       try {
-        const res = await fetch(apiUrl('/api/farmer/produce'), {
+        const res = await apiFetch('/api/farmer/produce', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
           console.log('[KrishiLink] Produce saved to database:', data.produce);
-          showNotification(`Produce record #${data.produce.id} created in MySQL database!`, 'success');
+          showNotification(`Produce record #${data.produce.id} saved!`, 'success');
+        } else {
+          showNotification(data.message || 'Could not save produce record. Please log in as a Farmer.', 'error');
         }
       } catch (err) {
-        console.warn('[KrishiLink] Farmer produce backend call notice:', err);
+        console.warn('[KrishiLink] Farmer produce backend call failed:', err);
+        showNotification('Unable to connect to server. Produce was not saved.', 'error');
       }
     });
   }
@@ -1754,8 +1721,8 @@
       drawerHeader.appendChild(markAllBtn);
     }
 
-    fetch(apiUrl('/api/notifications'))
-      .then(res => res.json())
+    apiFetch('/api/notifications')
+      .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (data && data.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
 
@@ -1765,16 +1732,16 @@
             notifItem.style.cursor = 'pointer';
             notifItem.innerHTML = `
               <div class="notif-top">
-                <span class="notif-headline">${n.title}</span>
-                <span class="notif-time">${n.formatted_time || 'Recent'}</span>
+                <span class="notif-headline">${escapeHtml(n.title)}</span>
+                <span class="notif-time">${escapeHtml(n.formatted_time || 'Recent')}</span>
               </div>
-              <div class="notif-desc">${n.message}</div>
+              <div class="notif-desc">${escapeHtml(n.message)}</div>
             `;
             notifItem.addEventListener('click', () => {
               if (notifItem.classList.contains('unread')) {
                 notifItem.classList.remove('unread');
                 updateUnreadCounter();
-                fetch(apiUrl(`/api/notifications/${n.id}/read`), { method: 'POST' }).catch(() => {});
+                apiFetch(`/api/notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
               }
             });
             const firstItem = drawer.querySelector('.notif-item');

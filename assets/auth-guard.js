@@ -1,15 +1,14 @@
-
-
 (function () {
   'use strict';
 
   function getRootUrl(relativePath) {
+    const clean = (relativePath || 'index.html').replace(/^\/+/, '');
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      return '/' + clean;
+    }
     const isInSubdir = window.location.pathname.includes('/farmer/') ||
                        window.location.pathname.includes('Agrimitra(wholesaler and distributer)');
-    if (isInSubdir) {
-      return '../../' + relativePath;
-    }
-    return './' + relativePath;
+    return (isInSubdir ? '../../' : './') + clean;
   }
 
   function showToast(message, type = 'info', duration = 3500) {
@@ -43,24 +42,28 @@
     toast.style.animation = 'agriSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards';
     toast.style.transition = 'all 0.3s ease';
 
-    let bg = '#1b4332';
+    let bg = '#1F5C33';
     let icon = '✔';
-    let textColor = '#ffffff';
-
     if (type === 'error') {
-      bg = '#d90429';
+      bg = '#B83A2D';
       icon = '✖';
     } else if (type === 'warning') {
-      bg = '#d97706';
+      bg = '#B45309';
       icon = '⚠';
     } else if (type === 'info') {
-      bg = '#0284c7';
+      bg = '#374151';
       icon = 'ℹ';
     }
 
     toast.style.background = bg;
-    toast.style.color = textColor;
-    toast.innerHTML = `<span style="font-size:16px;">${icon}</span> <span>${message}</span>`;
+    toast.style.color = '#ffffff';
+    const iconSpan = document.createElement('span');
+    iconSpan.style.fontSize = '16px';
+    iconSpan.textContent = icon;
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = message;
+    toast.appendChild(iconSpan);
+    toast.appendChild(msgSpan);
 
     container.appendChild(toast);
 
@@ -85,6 +88,7 @@
 
   const AgriMitraAuth = {
     showToast: showToast,
+    getRootUrl: getRootUrl,
 
     getCurrentUser: function () {
       try {
@@ -98,52 +102,51 @@
     setCurrentUser: function (user) {
       if (user) {
         localStorage.setItem('agrimitra_user', JSON.stringify(user));
+        localStorage.setItem('krishilink_user', JSON.stringify(user));
       } else {
         localStorage.removeItem('agrimitra_user');
+        localStorage.removeItem('krishilink_user');
       }
     },
 
     logout: async function (redirectUrl) {
       try {
         showToast('Signing out of AgriMitra...', 'info', 1500);
-        await fetch('/api/auth/logout', { credentials: 'include' }).catch(() => {});
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
       } catch (e) {}
 
-      localStorage.removeItem('agrimitra_user');
+      AgriMitraAuth.setCurrentUser(null);
       sessionStorage.clear();
 
       setTimeout(() => {
-        if (redirectUrl) {
-          window.location.href = redirectUrl;
-        } else {
-          const currentPath = window.location.pathname;
-          if (currentPath.includes('/farmer/') || currentPath.includes('Agrimitra(wholesaler and distributer)')) {
-            window.location.href = '../../index.html';
-          } else {
-            window.location.href = 'index.html';
-          }
-        }
-      }, 500);
+        window.location.href = redirectUrl ? getRootUrl(redirectUrl) : getRootUrl('index.html');
+      }, 350);
     },
 
     guardRole: async function (expectedRole, options = {}) {
-      const { strict = false, fallbackRedirect = 'index.html' } = options;
+      const { strict = false, fallbackRedirect = getRootUrl('index.html#login') } = options;
 
       let user = null;
+      let serverResponded = false;
+
       try {
         const res = await fetch('/api/auth/me', { credentials: 'include' });
         if (res.ok) {
+          serverResponded = true;
           const data = await res.json();
           if (data.authenticated && data.user) {
             user = data.user;
             AgriMitraAuth.setCurrentUser(user);
+          } else {
+            // Backend session is not authenticated: clear any stale client cache
+            AgriMitraAuth.setCurrentUser(null);
           }
         }
       } catch (err) {
         console.warn('[AgriMitra Auth] Could not reach backend session endpoint:', err);
       }
 
-      if (!user) {
+      if (!serverResponded) {
         user = AgriMitraAuth.getCurrentUser();
       }
 
@@ -152,25 +155,19 @@
           showToast('Authentication required. Redirecting to login...', 'warning', 2500);
           setTimeout(() => {
             window.location.href = fallbackRedirect;
-          }, 1200);
+          }, 900);
         }
         return null;
       }
 
-      if (expectedRole && user.role) {
-
-        const isCompatibleRole = (user.role === expectedRole) ||
-          (expectedRole === 'wholesaler' && user.role === 'distributor') ||
-          (expectedRole === 'distributor' && user.role === 'wholesaler');
-
-        if (!isCompatibleRole) {
-          console.warn(`[AgriMitra Auth] Role mismatch: current=${user.role}, expected=${expectedRole}`);
-          if (strict) {
-            showToast(`Access Restricted: This portal is for ${expectedRole}s. Redirecting...`, 'error', 3000);
-            setTimeout(() => {
-              window.location.href = fallbackRedirect;
-            }, 1500);
-          }
+      if (expectedRole && user.role && user.role !== expectedRole) {
+        console.warn(`[AgriMitra Auth] Role mismatch: current=${user.role}, expected=${expectedRole}`);
+        if (strict) {
+          showToast(`Access Restricted: This portal is for ${expectedRole}s. Redirecting...`, 'error', 3000);
+          setTimeout(() => {
+            window.location.href = fallbackRedirect;
+          }, 1200);
+          return null;
         }
       }
 
@@ -180,18 +177,13 @@
 
     populateUserUI: function (user) {
       if (!user) return;
-      const nameElements = document.querySelectorAll('.user-display-name, #user-name, #header-username, #profile-name');
-      nameElements.forEach(el => {
+      document.querySelectorAll('.user-display-name, #user-name, #header-username, #profile-name').forEach(el => {
         el.textContent = user.full_name || user.phone;
       });
-
-      const phoneElements = document.querySelectorAll('.user-display-phone, #user-phone, #profile-phone');
-      phoneElements.forEach(el => {
+      document.querySelectorAll('.user-display-phone, #user-phone, #profile-phone').forEach(el => {
         el.textContent = user.phone || '';
       });
-
-      const roleBadges = document.querySelectorAll('.user-display-role, #user-role, #profile-role');
-      roleBadges.forEach(el => {
+      document.querySelectorAll('.user-display-role, #user-role, #profile-role').forEach(el => {
         el.textContent = (user.role || '').toUpperCase();
       });
     },
@@ -208,8 +200,7 @@
 
     initLanguageSync: function () {
       const savedLang = localStorage.getItem('agri_language') || 'en';
-      const langSelectors = document.querySelectorAll('#language-select, #lang-select, select[name="language"]');
-      langSelectors.forEach(sel => {
+      document.querySelectorAll('#language-select, #lang-select, select[name="language"]').forEach(sel => {
         if (sel.value !== savedLang) {
           sel.value = savedLang;
         }
@@ -224,18 +215,19 @@
 
     initGlobalInteractiveHandlers: function () {
       document.addEventListener('click', function (e) {
-
         const notifBtn = e.target.closest('.icon-button, button[aria-label*="Notification" i], button[title*="Notification" i], button[aria-label*="Alert" i], button[title*="Alert" i]');
-        if (notifBtn) {
+        if (notifBtn && !notifBtn.closest('.notif-wrapper')) {
           e.preventDefault();
           const user = AgriMitraAuth.getCurrentUser();
-          const msg = user ? `🔔 Notifications: 0 unread alerts. SafePay & Mandi live stream active for ${user.full_name || 'Account'}.` : '🔔 Notifications: All platform services operating normally.';
+          const msg = user
+            ? `🔔 Alerts active for ${user.full_name || 'Account'}.`
+            : '🔔 Please sign in to view account notifications.';
           showToast(msg, 'info', 3000);
           return;
         }
 
         const profileBadge = e.target.closest('.user-profile-badge, .profile-pill, [data-action="profile"], #headerProfileBtn');
-        if (profileBadge) {
+        if (profileBadge && !profileBadge.dataset.noProfileToast) {
           const fpoModal = document.getElementById('fpoProfileModal');
           if (fpoModal) {
             e.preventDefault();
@@ -259,7 +251,7 @@
             targetSection.scrollIntoView({ behavior: 'smooth' });
           } else if (!window.location.pathname.includes('fpo-dashboard.html')) {
             e.preventDefault();
-            window.location.href = 'fpo-dashboard.html' + hash;
+            window.location.href = getRootUrl('fpo-dashboard.html') + hash;
           }
         }
       });

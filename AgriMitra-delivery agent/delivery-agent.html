@@ -1562,7 +1562,7 @@
       const agentForm = document.querySelector('form');
       const agentSubmitBtn = document.querySelector('.btn-register-submit');
 
-      function proceedToDeliveryPortal(e) {
+      async function proceedToDeliveryPortal(e) {
         if (e && typeof e.preventDefault === 'function') {
           e.preventDefault();
         }
@@ -1615,30 +1615,42 @@
           const res = await fetch('/api/auth/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
+            credentials: 'include',
             body: JSON.stringify({
-              name: fullName,
+              full_name: fullName,
               phone: phone,
               password: password,
               role: 'delivery_agent',
-              location: [district, state].filter(Boolean).join(', ')
+              state: state,
+              district: district
             })
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (res.ok && data.success && data.user) {
-            localStorage.setItem('agrimitra_user', JSON.stringify(data.user));
-            localStorage.setItem('krishilink_user', JSON.stringify(data.user));
             if (window.AgriMitraAuth) {
               window.AgriMitraAuth.setCurrentUser(data.user);
+            } else {
+              localStorage.setItem('agrimitra_user', JSON.stringify(data.user));
+              localStorage.setItem('krishilink_user', JSON.stringify(data.user));
             }
+            const target = data.redirect_url
+              ? '/' + data.redirect_url.replace(/^\/+/, '')
+              : '/delivery-dashboard.html';
+            setTimeout(() => {
+              window.location.href = target;
+            }, 400);
+            return;
           }
+          alert(data.message || 'Delivery Agent registration failed. Please check your details.');
         } catch (err) {
-          console.warn('Network registration note:', err);
+          console.error('Delivery registration network error:', err);
+          alert('Unable to reach server. Please verify backend connectivity and try again.');
         }
 
-        setTimeout(() => {
-          window.location.href = 'delivery-dashboard.html';
-        }, 400);
+        if (agentSubmitBtn) {
+          agentSubmitBtn.disabled = false;
+          agentSubmitBtn.textContent = 'REGISTER AS DELIVERY AGENT';
+        }
       }
 
       if (agentForm) {
@@ -1666,9 +1678,7 @@
     });
 </script>
 
-  <script src="assets/auth-guard.js"></script>
-  <script>if (!window.AgriMitraAuth) { document.write('<script src="../assets/auth-guard.js"><\/script>'); }
-</script>
-  <script src="i18n.js"></script>
+  <script src="../assets/auth-guard.js"></script>
+  <script src="../i18n.js"></script>
 </body>
 </html>

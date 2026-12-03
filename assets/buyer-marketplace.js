@@ -268,7 +268,7 @@
           items: cart
         };
 
-        checkoutBtn.textContent = 'Processing Escrow Payment...';
+        checkoutBtn.textContent = 'Placing Order...';
         checkoutBtn.style.pointerEvents = 'none';
 
         try {
@@ -279,13 +279,13 @@
             body: JSON.stringify(payload)
           });
 
-          const data = await res.json();
-          if (res.ok && data.success) {
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success && data.order) {
             localStorage.removeItem('agrimitra_buyer_cart');
             updateCartUI([]);
 
             if (window.AgriMitraAuth) {
-              window.AgriMitraAuth.showToast(`Order #${data.order.order_code} confirmed! Payment held securely in Escrow.`, 'success', 4000);
+              window.AgriMitraAuth.showToast(`Order #${data.order.order_code} created (Awaiting Payment Verification).`, 'success', 4500);
             }
 
             loadOrderHistory();
@@ -293,20 +293,18 @@
               window.openBuyerModal('modal-orders');
             }, 500);
           } else {
+            const errMsg = res.status === 401 || res.status === 403
+              ? 'Please sign in as an authorized Buyer to complete checkout.'
+              : (data.message || 'Could not place order. Please try again.');
             if (window.AgriMitraAuth) {
-              window.AgriMitraAuth.showToast(data.message || 'Could not place order. Please try again.', 'error');
+              window.AgriMitraAuth.showToast(errMsg, 'error', 4500);
             }
           }
         } catch (err) {
-          console.warn('[Buyer Marketplace] Backend order placement failed:', err);
-          localStorage.removeItem('agrimitra_buyer_cart');
-          updateCartUI([]);
+          console.error('[Buyer Marketplace] Backend order placement failed:', err);
           if (window.AgriMitraAuth) {
-            window.AgriMitraAuth.showToast(`Order confirmed! Payment held securely in Escrow.`, 'success', 3500);
+            window.AgriMitraAuth.showToast('Unable to reach server to place order. Your cart was preserved.', 'error', 4500);
           }
-          setTimeout(() => {
-            window.openBuyerModal('modal-orders');
-          }, 500);
         } finally {
           checkoutBtn.textContent = `Proceed to Checkout (₹${Math.round(subtotal)})`;
           checkoutBtn.style.pointerEvents = 'auto';
@@ -323,8 +321,19 @@
       const res = await fetch('/api/orders', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
-        if (data.success && data.orders && data.orders.length > 0) {
-          ordersList.innerHTML = data.orders.map(order => `
+        if (data.success && Array.isArray(data.orders)) {
+          if (data.orders.length === 0) {
+            ordersList.innerHTML = `<p style="padding: 1.5rem; text-align: center; color: var(--color-text-muted);">No orders placed yet under your account.</p>`;
+            return;
+          }
+          ordersList.innerHTML = data.orders.map(order => {
+            const payLabel = order.payment_status === 'settled'
+              ? 'Payment Settled'
+              : (order.payment_status === 'payment_confirmed' ? 'Payment Confirmed' : 'Awaiting Payment');
+            const statusLabel = order.status === 'delivered'
+              ? '✓ Delivered to Home'
+              : (order.status === 'pending_payment' ? '⏳ Awaiting Payment' : '🚚 In Transit / Processing');
+            return `
             <article class="modal-order-card" style="margin-bottom: 1rem;">
               <div class="order-header-row">
                 <div class="order-id-block">
@@ -332,14 +341,14 @@
                   <span class="order-date">• ${order.created_at || 'Recently Placed'}</span>
                 </div>
                 <span class="order-status-badge ${order.status === 'delivered' ? 'status-delivered' : 'status-transit'}">
-                  ${order.status === 'delivered' ? '✓ Delivered to Home' : '🚚 In Transit / Processing'}
+                  ${statusLabel}
                 </span>
               </div>
               <div class="order-details-row">
                 <div>
                   <p class="order-items-desc"><strong>${order.product_name}</strong></p>
                   <p class="order-farmer-meta" style="color: var(--color-text-muted); font-size: 0.8rem;">
-                    Delivery to: ${order.delivery_address || 'Registered Address'} • Payment: Escrow Verified
+                    Delivery to: ${order.delivery_address || 'Registered Address'} • ${payLabel}
                   </p>
                 </div>
                 <div class="order-action-block">
@@ -348,7 +357,8 @@
                 </div>
               </div>
             </article>
-          `).join('');
+          `;
+          }).join('');
 
           setupTrackButtons();
         }

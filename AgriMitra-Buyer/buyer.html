@@ -1532,7 +1532,10 @@
               window.AgriMitraAuth.showToast('Registration successful! Welcome to AgriMitra Buyer Mandi.', 'success', 2500);
             }
             setTimeout(() => {
-              window.location.href = data.redirect_url || 'buyer-dashboard.html';
+              const target = data.redirect_url
+                ? '/' + data.redirect_url.replace(/^\/+/, '')
+                : '/buyer-dashboard.html';
+              window.location.href = target;
             }, 600);
           } else {
             alert(data.message || 'Registration failed. Phone number may already be registered.');
@@ -1543,8 +1546,12 @@
           }
         })
         .catch(err => {
-          console.warn('[Buyer Reg] Offline fallback:', err);
-          window.location.href = 'buyer-dashboard.html';
+          console.error('[Buyer Reg] Network error:', err);
+          alert('Unable to reach server. Please ensure the backend is running and try again.');
+          if (buyerSubmitBtn) {
+            buyerSubmitBtn.disabled = false;
+            buyerSubmitBtn.textContent = 'REGISTER AS BUYER';
+          }
         });
       }
 

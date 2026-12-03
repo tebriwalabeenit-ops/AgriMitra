@@ -524,9 +524,13 @@
               window.AgriMitraAuth.showToast('Farmer account registered successfully! Redirecting...', 'success', 2500);
             }
             setTimeout(() => {
-              window.location.href = data.redirect_url || 'dashboard.html';
+              const target = data.redirect_url
+                ? '/' + data.redirect_url.replace(/^\/+/, '')
+                : 'dashboard.html';
+              window.location.href = target;
             }, 600);
           } else {
+            if (successAlert) successAlert.style.display = 'none';
             showFormError(data.message || 'Registration failed. Mobile number may already exist.', phoneInput);
             if (submitBtn) {
               submitBtn.disabled = false;
@@ -535,8 +539,13 @@
           }
         })
         .catch(err => {
-          console.warn('[Farmer Reg] Offline fallback:', err);
-          window.location.href = 'dashboard.html';
+          console.error('[Farmer Reg] Network error:', err);
+          if (successAlert) successAlert.style.display = 'none';
+          showFormError('Unable to reach server. Please ensure the backend is running and try again.', phoneInput);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<span>Register as a Farmer</span>';
+          }
         });
       }
 
@@ -1051,6 +1060,7 @@
     }
 
     if (addProduceForm) {
+      addProduceForm.dataset.apiBound = 'true';
       addProduceForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const cropNameInput = document.getElementById('crop-select');
@@ -1070,7 +1080,7 @@
         fetch('/api/farmer/produce', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
+          credentials: 'include',
           body: JSON.stringify({
             crop_name: cropName,
             variety: cropVariety,
@@ -1079,57 +1089,68 @@
             expected_price: parseFloat(cropPrice) || 2500.0,
             location: cropLocation
           })
-        }).then(res => res.json()).then(data => {
-          if (data && data.success) {
-            console.log('[KrishiLink] Produce saved to database record:', data.produce);
+        }).then(async res => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            const errMsg = res.status === 401 || res.status === 403
+              ? 'Please sign in as an authorized Farmer to add produce.'
+              : (data.message || 'Could not add produce.');
+            if (window.AgriMitraAuth) window.AgriMitraAuth.showToast(errMsg, 'error', 4000);
+            return;
           }
-        }).catch(err => {
-          console.warn('[KrishiLink] Backend call notice:', err);
-        });
 
-        const cropCardsList = document.getElementById('crop-cards-list');
-        if (cropCardsList) {
-          const newCard = document.createElement('div');
-          newCard.className = 'crop-card-item';
-          newCard.style.borderLeft = '4px solid #15803d';
-          newCard.innerHTML = `
-            <div class="crop-top-row">
-              <div>
-                <div class="crop-name">${cropName} (${cropVariety})</div>
-                <div class="crop-meta-text">${cropQty} ${cropUnit} &bull; ${cropLocation}</div>
+          const cropCardsList = document.getElementById('crop-cards-list');
+          if (cropCardsList) {
+            const newCard = document.createElement('div');
+            newCard.className = 'crop-card-item';
+            newCard.style.borderLeft = '4px solid #15803d';
+            newCard.innerHTML = `
+              <div class="crop-top-row">
+                <div>
+                  <div class="crop-name">${cropName} (${cropVariety})</div>
+                  <div class="crop-meta-text">${cropQty} ${cropUnit} &bull; ${cropLocation}</div>
+                </div>
+                <div class="crop-price-box">
+                  <div class="crop-price">&#8377; ${Number(cropPrice).toLocaleString('en-IN')}</div>
+                  <div class="crop-price-unit">per ${cropUnit.slice(0, -1)}</div>
+                </div>
               </div>
-              <div class="crop-price-box">
-                <div class="crop-price">&#8377; ${Number(cropPrice).toLocaleString('en-IN')}</div>
-                <div class="crop-price-unit">per ${cropUnit.slice(0, -1)}</div>
+              <div class="crop-bottom-row">
+                <span class="crop-bids-pill" style="background-color:#e0f2fe; color:#0369a1;">
+                  &#9679; Live on Market &bull; Just Added
+                </span>
+                <div class="crop-actions-btns">
+                  <button type="button" class="btn-sm-action mark-sold-btn">Mark Sold</button>
+                  <button type="button" class="btn-sm-action btn-sm-primary view-crop-bids-btn" data-crop="${cropName} (${cropVariety})" data-qty="${cropQty} ${cropUnit}" data-price="${cropPrice}" data-location="${cropLocation}">View Bids</button>
+                </div>
               </div>
-            </div>
-            <div class="crop-bottom-row">
-              <span class="crop-bids-pill" style="background-color:#e0f2fe; color:#0369a1;">
-                &#9679; Live on Market &bull; Just Added
-              </span>
-              <div class="crop-actions-btns">
-                <button type="button" class="btn-sm-action mark-sold-btn">Mark Sold</button>
-                <button type="button" class="btn-sm-action btn-sm-primary view-crop-bids-btn" data-crop="${cropName} (${cropVariety})" data-qty="${cropQty} ${cropUnit}" data-price="${cropPrice}" data-location="${cropLocation}">View Bids</button>
-              </div>
-            </div>
-          `;
-          cropCardsList.insertBefore(newCard, cropCardsList.firstChild);
+            `;
+            cropCardsList.insertBefore(newCard, cropCardsList.firstChild);
 
-          const activeBadge = document.getElementById('active-crops-count');
-          if (activeBadge) {
-            const currentCount = parseInt(activeBadge.textContent) || 3;
-            activeBadge.textContent = `${currentCount + 1} Active`;
+            const activeBadge = document.getElementById('active-crops-count');
+            if (activeBadge) {
+              const currentCount = parseInt(activeBadge.textContent) || 0;
+              activeBadge.textContent = `${currentCount + 1} Active`;
+            }
           }
           const hubListingVal = document.getElementById('hub-listings-val');
           if (hubListingVal) {
             const currentCount = parseInt(hubListingVal.textContent) || 3;
             hubListingVal.textContent = `${currentCount + 1} Crops Listed`;
           }
-        }
-
-        closeProduceModal();
-        addProduceForm.reset();
-        showToast(`🌾 ${cropName} (${cropQty} ${cropUnit}) published successfully! 14 buyers notified.`);
+          closeProduceModal();
+          addProduceForm.reset();
+          if (window.AgriMitraAuth) {
+            window.AgriMitraAuth.showToast(`${cropName} (${cropQty} ${cropUnit}) published successfully!`, 'success', 3000);
+          } else {
+            showToast(`🌾 ${cropName} (${cropQty} ${cropUnit}) published successfully!`);
+          }
+        }).catch(err => {
+          console.error('[KrishiLink] Add produce failed:', err);
+          if (window.AgriMitraAuth) {
+            window.AgriMitraAuth.showToast('Unable to save produce listing. Please try again.', 'error', 4000);
+          }
+        });
       });
     }
 

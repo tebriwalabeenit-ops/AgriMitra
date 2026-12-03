@@ -47,7 +47,7 @@ with open(os.path.join(buyerDir, 'buyer.html'), 'r', encoding='utf-8') as f:
     buyer_html = f.read()
 check('href="../index.html"' in buyer_html, 'buyer.html header points to ../index.html')
 check('action="buyer-dashboard.html"' in buyer_html, 'buyer.html form action is buyer-dashboard.html')
-check("window.location.href = 'buyer-dashboard.html'" in buyer_html, 'buyer.html redirects to buyer-dashboard.html')
+check('buyer-dashboard.html' in buyer_html, 'buyer.html references buyer-dashboard.html redirect target')
 check(os.path.exists(os.path.join(buyerDir, 'buyer-dashboard.html')), 'buyer-dashboard.html exists in AgriMitra-Buyer')
 
 print('\n=== 4. CHECKING AGRI MITRA DELIVERY AGENT ===')
@@ -55,18 +55,18 @@ deliveryDir = os.path.join(rootDir, 'AgriMitra-delivery agent')
 with open(os.path.join(deliveryDir, 'delivery-agent.html'), 'r', encoding='utf-8') as f:
     delivery_html = f.read()
 check('href="../index.html"' in delivery_html, 'delivery-agent.html header points to ../index.html')
-check('action="index.html"' in delivery_html, 'delivery-agent.html form action is index.html')
-check("window.location.href = 'index.html'" in delivery_html, 'delivery-agent.html redirects to index.html')
-check(os.path.exists(os.path.join(deliveryDir, 'index.html')), 'index.html (dashboard) exists in AgriMitra-delivery agent')
+check('delivery-dashboard.html' in delivery_html, 'delivery-agent.html references delivery-dashboard.html')
+check('/api/auth/register' in delivery_html, 'delivery-agent.html submits to /api/auth/register')
+check(os.path.exists(os.path.join(rootDir, 'delivery-dashboard.html')), 'delivery-dashboard.html exists at root')
 
 print('\n=== 5. CHECKING AGRI MITRA FPO ===')
 fpoDir = os.path.join(rootDir, 'AgriMitra- FPO')
 with open(os.path.join(fpoDir, 'fpo-register.html'), 'r', encoding='utf-8') as f:
     fpo_html = f.read()
 check('href="../index.html"' in fpo_html, 'fpo-register.html header points to ../index.html')
-check('action="index.html"' in fpo_html, 'fpo-register.html form action is index.html')
-check("window.location.href = 'index.html'" in fpo_html, 'fpo-register.html redirects to index.html')
-check(os.path.exists(os.path.join(fpoDir, 'index.html')), 'index.html (dashboard) exists in AgriMitra- FPO')
+check('fpo-dashboard.html' in fpo_html, 'fpo-register.html references fpo-dashboard.html')
+check('/api/auth/register' in fpo_html, 'fpo-register.html submits to /api/auth/register')
+check(os.path.exists(os.path.join(fpoDir, 'fpo-dashboard.html')), 'fpo-dashboard.html exists in AgriMitra- FPO')
 
 print('\n=== 6. CHECKING ROOT FORWARDERS ===')
 for rf in ['buyer.html', 'delivery-agent.html', 'fpo-register.html', 'buyer-dashboard.html', 'distributor-dashboard.html', 'wholesaler-dashboard.html']:

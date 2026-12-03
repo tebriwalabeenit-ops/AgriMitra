@@ -1,5 +1,7 @@
 # Environment variables
 .env
+.env.*
+!.env.example
 
 # Python bytecode and caches
 __pycache__/
@@ -7,6 +9,14 @@ __pycache__/
 *$py.class
 *.so
 .pytest_cache/
+
+# SQLite databases and temporary test files
+database/*.db
+database/*.db-wal
+database/*.db-shm
+*.db
+*.sqlite
+*.sqlite3
 
 # Virtual environments
 .venv/
@@ -17,6 +27,15 @@ env/
 # IDE / OS metadata
 .vscode/
 .idea/
-# Uploads
+.DS_Store
+Thumbs.db
+
+# Runtime uploads and temporary scratch logs
 assets/uploads/produce_*.png
 assets/uploads/produce_*.jpg
+assets/uploads/produce_*.jpeg
+assets/uploads/produce_*.webp
+assets/uploads/upload_*
+database/backups/
+scratch/
+*.log

@@ -380,35 +380,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const lic = licenseInput.value.trim();
     const rc = rcInput.value.trim();
 
+    const licenseError = document.getElementById('license-error');
+    btnSubmitRegistration.disabled = false;
+    btnBackStep3.disabled = false;
+    btnSubmitRegistration.innerHTML = origBtnHtml;
+    const noticeMsg = 'Please complete your account password and partner onboarding on the Delivery Partner registration page.';
+    if (licenseError) {
+      licenseError.textContent = noticeMsg;
+      licenseError.classList.add('visible');
+    } else {
+      alert(noticeMsg);
+    }
     setTimeout(() => {
-
-      stepNode3.classList.remove('active');
-      stepNode3.classList.add('completed');
-      stepNode3.querySelector('.node-circle').innerHTML = `
-        <svg style="width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 3;" viewBox="0 0 24 24">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      `;
-
-      sumName.textContent = name;
-      sumPhone.textContent = `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`;
-      sumLocation.textContent = `${city}, ${district}, ${state}`;
-      sumVehicle.textContent = veh;
-      sumCapacity.textContent = cap;
-      sumServiceArea.textContent = area;
-      sumAvailability.textContent = avail;
-      sumLicense.textContent = `${lic} / ${rc}`;
-
-      form.style.display = 'none';
-      formHeaderBlock.style.display = 'none';
-      formStepper.style.display = 'none';
-
-      successScreen.classList.add('active');
-
-      btnSubmitRegistration.disabled = false;
-      btnBackStep3.disabled = false;
-      btnSubmitRegistration.innerHTML = origBtnHtml;
-    }, 1200);
+      window.location.href = '/AgriMitra-delivery agent/delivery-agent.html';
+    }, 800);
   });
 
   btnDone.addEventListener('click', () => {

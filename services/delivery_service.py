@@ -1,289 +1,372 @@
+import logging
+import math
 from datetime import datetime
-from database.db import get_mysql_connection
+from database.db import get_db_connection
+
+logger = logging.getLogger("agrimitra.delivery")
+
+ALLOWED_STATUS_TRANSITIONS = {
+    "accepted": {"in_transit"},
+    "in_transit": {"delivered"},
+    "delivered": set(),
+}
+
 
 def accept_requirement(req_id, agent_id):
     """
-    Claims a delivery requirement for a delivery agent.
-    Row-level locking guarantees that only ONE agent can claim a requirement.
+    Atomically claims a pending delivery requirement for `agent_id`.
+    Prevents concurrent double-claims using `BEGIN IMMEDIATE` (SQLite) / `FOR UPDATE` (MySQL)
+    paired with conditional `WHERE status = 'pending' AND delivery_agent_id IS NULL`.
     """
-    conn = get_mysql_connection()
+    conn = get_db_connection()
     try:
+        conn.begin_write()
         with conn.cursor() as cursor:
-
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT id, req_code, crop_name, quantity, unit, status, farmer_id, delivery_agent_id
                 FROM farmer_requirements
                 WHERE id = %s FOR UPDATE
-            """, (req_id,))
+                """,
+                (req_id,),
+            )
             req = cursor.fetchone()
 
             if not req:
                 conn.rollback()
-                return False, "Delivery requirement not found."
+                return False, "Delivery requirement not found.", 404
 
-            if req['status'] != 'pending':
+            if req["status"] != "pending" or req["delivery_agent_id"] is not None:
                 conn.rollback()
-                return False, f"Requirement #{req['req_code']} is already {req['status']} and cannot be accepted."
-
-            if req['delivery_agent_id'] is not None:
-                conn.rollback()
-                return False, "This requirement has already been claimed by another delivery agent."
+                return False, f"Requirement #{req['req_code']} is already {req['status']} and cannot be accepted.", 409
 
             now = datetime.now()
-
-            cursor.execute("""
+            cursor.execute(
+                """
                 UPDATE farmer_requirements
                 SET status = 'accepted',
                     delivery_agent_id = %s,
                     accepted_at = %s
-                WHERE id = %s
-            """, (agent_id, now, req_id))
+                WHERE id = %s AND status = 'pending' AND delivery_agent_id IS NULL
+                """,
+                (agent_id, now, req_id),
+            )
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return False, "This requirement has already been claimed by another delivery agent.", 409
 
-            cursor.execute("""
-                SELECT da.agent_code, da.vehicle_type, u.full_name
+            cursor.execute(
+                """
+                SELECT da.user_id AS agent_user_id, da.agent_code, da.vehicle_type, u.full_name
                 FROM delivery_agents da
                 JOIN users u ON da.user_id = u.id
                 WHERE da.id = %s
-            """, (agent_id,))
+                """,
+                (agent_id,),
+            )
             agent = cursor.fetchone()
-            agent_name = agent['full_name'] if agent else "Delivery Agent"
+            agent_name = agent["full_name"] if agent else "Delivery Agent"
+            vehicle = agent.get("vehicle_type", "Vehicle") if agent else "Vehicle"
 
-            cursor.execute("SELECT user_id FROM farmers WHERE id = %s", (req['farmer_id'],))
+            cursor.execute("SELECT user_id FROM farmers WHERE id = %s", (req["farmer_id"],))
             farmer = cursor.fetchone()
             if farmer:
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT INTO notifications (user_id, title, message, type)
                     VALUES (%s, 'Delivery Agent Assigned', %s, 'delivery_assigned')
-                """, (farmer['user_id'], f"Agent {agent_name} ({agent.get('vehicle_type', 'Vehicle')}) has accepted your {req['quantity']} {req['unit']} {req['crop_name']} delivery."))
+                    """,
+                    (
+                        farmer["user_id"],
+                        f"Agent {agent_name} ({vehicle}) accepted requirement #{req['req_code']} ({req['quantity']} {req['unit']} {req['crop_name']}).",
+                    ),
+                )
+
+            if agent:
+                cursor.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type)
+                    VALUES (%s, 'Delivery Claimed', %s, 'info')
+                    """,
+                    (
+                        agent["agent_user_id"],
+                        f"You claimed delivery #{req['req_code']} ({req['crop_name']}).",
+                    ),
+                )
 
             conn.commit()
             return True, {
                 "message": f"Delivery requirement #{req['req_code']} successfully assigned to you!",
-                "req_code": req['req_code'],
+                "req_code": req["req_code"],
                 "status": "accepted",
-                "assigned_agent": agent_name
-            }
+                "assigned_agent": agent_name,
+            }, 200
 
-    except Exception as e:
+    except Exception:
         conn.rollback()
-        return False, f"Failed to accept requirement: {str(e)}"
+        logger.exception("Failed to accept delivery requirement %s", req_id)
+        return False, "Failed to accept requirement.", 500
     finally:
         conn.close()
 
-def update_delivery_status(req_id, agent_id, new_status):
-    """
-    Transitions status to 'in_transit' or 'delivered'.
-    """
-    valid_statuses = ['in_transit', 'delivered']
-    if new_status not in valid_statuses:
-        return False, f"Invalid status. Must be one of: {', '.join(valid_statuses)}"
 
-    conn = get_mysql_connection()
+def update_delivery_status(req_id, agent_id, new_status):
+    """Enforces sequential delivery transitions: accepted -> in_transit -> delivered."""
+    if new_status not in ("in_transit", "delivered"):
+        return False, "Invalid status. Must be 'in_transit' or 'delivered'.", 400
+
+    conn = get_db_connection()
     try:
+        conn.begin_write()
         with conn.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT id, req_code, crop_name, farmer_id, delivery_agent_id, status
                 FROM farmer_requirements
                 WHERE id = %s FOR UPDATE
-            """, (req_id,))
+                """,
+                (req_id,),
+            )
             req = cursor.fetchone()
 
             if not req:
                 conn.rollback()
-                return False, "Requirement not found."
+                return False, "Requirement not found.", 404
 
-            if req['delivery_agent_id'] != agent_id:
+            if req["delivery_agent_id"] != agent_id:
                 conn.rollback()
-                return False, "Unauthorized. You are not the assigned delivery agent for this requirement."
+                return False, "Unauthorized. You are not the assigned delivery agent for this requirement.", 403
+
+            current_status = req["status"]
+            allowed_next = ALLOWED_STATUS_TRANSITIONS.get(current_status, set())
+            if new_status not in allowed_next:
+                conn.rollback()
+                return (
+                    False,
+                    f"Invalid status transition from '{current_status}' to '{new_status}'.",
+                    400,
+                )
 
             now = datetime.now()
-            if new_status == 'delivered':
-                cursor.execute("""
+            if new_status == "delivered":
+                cursor.execute(
+                    """
                     UPDATE farmer_requirements
                     SET status = %s, delivered_at = %s
-                    WHERE id = %s
-                """, (new_status, now, req_id))
+                    WHERE id = %s AND delivery_agent_id = %s
+                    """,
+                    (new_status, now, req_id, agent_id),
+                )
             else:
-                cursor.execute("""
+                cursor.execute(
+                    """
                     UPDATE farmer_requirements
                     SET status = %s
-                    WHERE id = %s
-                """, (new_status, req_id))
+                    WHERE id = %s AND delivery_agent_id = %s
+                    """,
+                    (new_status, req_id, agent_id),
+                )
 
-            cursor.execute("SELECT user_id FROM farmers WHERE id = %s", (req['farmer_id'],))
+            cursor.execute("SELECT user_id FROM farmers WHERE id = %s", (req["farmer_id"],))
             farmer = cursor.fetchone()
             if farmer:
-                status_title = "Crop In Transit" if new_status == 'in_transit' else "Crop Delivered Successfully"
-                cursor.execute("""
+                status_title = "Crop In Transit" if new_status == "in_transit" else "Crop Delivered Successfully"
+                cursor.execute(
+                    """
                     INSERT INTO notifications (user_id, title, message, type)
                     VALUES (%s, %s, %s, 'delivery_update')
-                """, (farmer['user_id'], status_title, f"Status of your {req['crop_name']} shipment #{req['req_code']} updated to: {new_status.replace('_', ' ').title()}."))
+                    """,
+                    (
+                        farmer["user_id"],
+                        status_title,
+                        f"Status of your {req['crop_name']} shipment #{req['req_code']} updated to: {new_status.replace('_', ' ').title()}.",
+                    ),
+                )
+
+            cursor.execute("SELECT user_id FROM delivery_agents WHERE id = %s", (agent_id,))
+            agent = cursor.fetchone()
+            if agent:
+                cursor.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type)
+                    VALUES (%s, 'Delivery Status Updated', %s, 'info')
+                    """,
+                    (
+                        agent["user_id"],
+                        f"Shipment #{req['req_code']} updated to {new_status.replace('_', ' ').title()}.",
+                    ),
+                )
 
             conn.commit()
             return True, {
                 "message": f"Status updated to {new_status}.",
                 "status": new_status,
-                "req_code": req['req_code']
-            }
+                "req_code": req["req_code"],
+            }, 200
 
-    except Exception as e:
+    except Exception:
         conn.rollback()
-        return False, f"Failed to update status: {str(e)}"
+        logger.exception("Failed to update status on requirement %s", req_id)
+        return False, "Failed to update delivery status.", 500
     finally:
         conn.close()
 
-_AGENT_LOCATIONS = {}
 
-def update_agent_location(agent_id, lat, lng, speed=42.0, heading="South-West"):
-    """
-    Updates the live GPS coordinates and telemetry for a delivery agent.
-    """
+def update_agent_location(agent_id, lat, lng, speed=0.0, heading="Unknown"):
+    """Validates GPS bounds cleanly and persists agent telemetry in the database."""
     try:
-        lat = float(lat)
-        lng = float(lng)
-        speed = float(speed)
+        lat_val = float(lat)
+        lng_val = float(lng)
+        speed_val = float(speed if speed is not None else 0.0)
     except (ValueError, TypeError):
-        return False, "Invalid coordinate or speed values."
+        return False, "Invalid numeric coordinate or speed values."
 
-    _AGENT_LOCATIONS[agent_id] = {
-        "lat": lat,
-        "lng": lng,
-        "speed_kmh": speed,
-        "heading": heading,
-        "last_updated": datetime.now().strftime("%I:%M %p")
+    if not (math.isfinite(lat_val) and math.isfinite(lng_val) and math.isfinite(speed_val)):
+        return False, "Coordinates and speed must be finite numbers."
+    if not (-90.0 <= lat_val <= 90.0 and -180.0 <= lng_val <= 180.0):
+        return False, "Coordinates out of valid GPS bounds (-90..90 lat, -180..180 lng)."
+    if speed_val < 0 or speed_val > 250:
+        return False, "Speed must be between 0 and 250 km/h."
+
+    now = datetime.now()
+    conn = get_db_connection()
+    try:
+        conn.begin_write()
+        with conn.cursor() as cursor:
+            if getattr(conn, "backend", None) == "sqlite":
+                cursor.execute(
+                    """
+                    INSERT INTO delivery_agent_locations (agent_id, lat, lng, speed_kmh, heading, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT(agent_id) DO UPDATE SET
+                        lat = excluded.lat,
+                        lng = excluded.lng,
+                        speed_kmh = excluded.speed_kmh,
+                        heading = excluded.heading,
+                        updated_at = excluded.updated_at
+                    """,
+                    (agent_id, round(lat_val, 6), round(lng_val, 6), round(speed_val, 2), heading[:50], now),
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO delivery_agent_locations (agent_id, lat, lng, speed_kmh, heading, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        lat = VALUES(lat),
+                        lng = VALUES(lng),
+                        speed_kmh = VALUES(speed_kmh),
+                        heading = VALUES(heading),
+                        updated_at = VALUES(updated_at)
+                    """,
+                    (agent_id, round(lat_val, 6), round(lng_val, 6), round(speed_val, 2), heading[:50], now),
+                )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        logger.exception("Failed saving telemetry for agent %s", agent_id)
+        return False, "Could not update location telemetry."
+    finally:
+        conn.close()
+
+    return True, {
+        "lat": round(lat_val, 6),
+        "lng": round(lng_val, 6),
+        "speed_kmh": round(speed_val, 2),
+        "heading": heading[:50],
+        "last_updated": now.strftime("%I:%M %p"),
+        "is_live_gps": True,
     }
-    return True, _AGENT_LOCATIONS[agent_id]
+
 
 def get_delivery_route(agent_id):
     """
-    Returns full corridor navigation telemetry, road polyline coordinates,
-    and waypoint stops for the delivery agent's active logistics route.
+    Returns route summary built strictly from the agent's real assigned deliveries
+    and database-persisted telemetry (explicitly marking missing live GPS).
     """
-    conn = get_mysql_connection()
+    conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT da.agent_code, da.vehicle_type, da.vehicle_number, u.full_name, u.phone
                 FROM delivery_agents da
                 JOIN users u ON da.user_id = u.id
                 WHERE da.id = %s
-            """, (agent_id,))
+                """,
+                (agent_id,),
+            )
             agent = cursor.fetchone()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT id, req_code, crop_name, quantity, unit, pickup_location,
-                       destination_location, trip_distance_km, status
+                       destination_location, pickup_window, trip_distance_km, compensation, status
                 FROM farmer_requirements
                 WHERE delivery_agent_id = %s AND status IN ('accepted', 'in_transit')
                 ORDER BY id ASC
-            """, (agent_id,))
+                """,
+                (agent_id,),
+            )
             active_reqs = cursor.fetchall()
-    except Exception:
-        agent = None
-        active_reqs = []
+
+            cursor.execute(
+                "SELECT lat, lng, speed_kmh, heading, updated_at FROM delivery_agent_locations WHERE agent_id = %s",
+                (agent_id,),
+            )
+            loc = cursor.fetchone()
     finally:
         conn.close()
 
-    default_loc = {
-        "lat": 31.1852,
-        "lng": 75.5124,
-        "speed_kmh": 42.0,
-        "heading": "South-West",
-        "last_updated": datetime.now().strftime("%I:%M %p"),
-        "landmark": "Near Shankar Village, NH 703 Transit Corridor"
-    }
-    current_gps = _AGENT_LOCATIONS.get(agent_id, default_loc)
+    total_distance = round(sum(float(r.get("trip_distance_km") or 0.0) for r in active_reqs), 1)
+    waypoints = []
+    for idx, req in enumerate(active_reqs, start=1):
+        req["quantity"] = float(req["quantity"])
+        req["trip_distance_km"] = float(req.get("trip_distance_km") or 0.0)
+        req["compensation"] = float(req.get("compensation") or 0.0)
+        waypoints.append(
+            {
+                "stop_number": idx,
+                "req_id": req["id"],
+                "req_code": req["req_code"],
+                "name": f"{req['pickup_location']} → {req['destination_location']}",
+                "type": "current" if idx == 1 else "destination",
+                "status": req["status"],
+                "details": f"{req['quantity']} {req['unit']} {req['crop_name']}",
+                "distance_km": req["trip_distance_km"],
+                "time_label": req.get("pickup_window") or "Scheduled",
+            }
+        )
 
-    waypoints = [
-        {
-            "stop_number": 1,
-            "id": "stop-jalandhar",
-            "name": "Jalandhar Farmer Hub",
-            "city": "Jalandhar",
-            "type": "pickup",
-            "badge": "Collection Point",
-            "status": "completed",
-            "coordinates": [31.3260, 75.5762],
-            "time_label": "Dep: 10:15 AM",
-            "details": "Loaded 354 kg Tomatoes (Harpreet Singh)",
-            "distance_km": 0.0,
-            "notes": "Gate 2 collection completed"
-        },
-        {
-            "stop_number": 2,
-            "id": "stop-nakodar",
-            "name": "FreshKart FPO, Nakodar",
-            "city": "Nakodar",
-            "type": "current",
-            "badge": "Current Active Stop",
-            "status": "active",
-            "coordinates": [31.1274, 75.4720],
-            "time_label": "ETA: 10:45 AM",
-            "details": "Delivery handoff for 354 kg Tomatoes (FM-24081)",
-            "distance_km": 18.6,
-            "notes": "Unloading bay #4 reserved"
-        },
-        {
-            "stop_number": 3,
-            "id": "stop-phagwara",
-            "name": "Punjab Agro Wholesale, Phagwara",
-            "city": "Phagwara",
-            "type": "destination",
-            "badge": "Wholesale Mandi",
-            "status": "upcoming",
-            "coordinates": [31.2240, 75.7708],
-            "time_label": "ETA: 12:30 PM",
-            "details": "Delivery handoff for 500 kg Potatoes (FM-24082)",
-            "distance_km": 26.4,
-            "notes": "Scheduled for noon auction intake"
+    telemetry = None
+    has_live_gps = False
+    if loc:
+        has_live_gps = True
+        telemetry = {
+            "lat": float(loc["lat"]),
+            "lng": float(loc["lng"]),
+            "speed_kmh": float(loc["speed_kmh"] or 0.0),
+            "heading": loc.get("heading") or "Unknown",
+            "last_updated": str(loc.get("updated_at") or ""),
+            "is_live_gps": True,
         }
-    ]
-
-    corridor_path = [
-        [31.3260, 75.5762],
-        [31.2850, 75.5450],
-        [31.2320, 75.5120],
-        [31.1852, 75.5124],
-        [31.1510, 75.4950],
-        [31.1274, 75.4720],
-        [31.1410, 75.5480],
-        [31.1720, 75.6450],
-        [31.2010, 75.7180],
-        [31.2240, 75.7708]
-    ]
 
     return {
         "success": True,
+        "has_live_gps": has_live_gps,
         "corridor": {
-            "name": "NH 703 Agricultural Transit Corridor",
-            "route_title": "Jalandhar → Nakodar → Phagwara",
-            "status": "On Schedule",
-            "status_code": "on_schedule",
-            "total_distance_km": 47.0,
-            "completed_distance_km": 18.6,
-            "remaining_distance_km": 28.4,
-            "estimated_duration": "2h 15m",
+            "name": "Assigned Delivery Route" if active_reqs else "No Active Deliveries",
+            "total_distance_km": total_distance,
             "total_stops": len(waypoints),
-            "completed_stops": 1,
-            "active_stop_number": 2,
-            "active_leg": "Nakodar → Phagwara"
+            "status": "Active" if active_reqs else "Idle",
         },
         "vehicle": {
-            "agent_name": agent['full_name'] if agent else "Ramesh Kumar",
-            "agent_code": agent['agent_code'] if agent else "AM-DA-1047",
-            "driver_phone": agent['phone'] if agent and agent.get('phone') else "+91 98345 67890",
-            "vehicle_type": agent['vehicle_type'] if agent else "Tata Ace",
-            "vehicle_number": agent['vehicle_number'] if agent and agent.get('vehicle_number') else "PB 08 AX 4821",
-            "telemetry": {
-                "lat": current_gps['lat'],
-                "lng": current_gps['lng'],
-                "speed_kmh": current_gps['speed_kmh'],
-                "heading": current_gps['heading'],
-                "last_updated": current_gps['last_updated'],
-                "landmark": current_gps.get('landmark', "Transit Corridor")
-            }
+            "agent_name": agent["full_name"] if agent else "",
+            "agent_code": agent["agent_code"] if agent else "",
+            "vehicle_type": agent["vehicle_type"] if agent else "",
+            "vehicle_number": agent["vehicle_number"] if agent else "",
+            "telemetry": telemetry,
         },
         "waypoints": waypoints,
-        "corridor_path": corridor_path,
-        "active_requirements": active_reqs
+        "active_requirements": active_reqs,
     }

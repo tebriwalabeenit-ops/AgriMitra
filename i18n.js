@@ -108,7 +108,15 @@
       portal_opt_buyer: 'Buyer Dashboard & Marketplace',
       portal_opt_delivery: 'Delivery Agent Logistics Portal',
       portal_opt_distributor: 'Distributor / Wholesaler Dashboard',
+      portal_opt_wholesaler: 'Wholesaler Trading Cockpit',
       portal_opt_fpo: 'FPO Portal & Aggregation',
+
+      farmer_portal: 'Farmer Portal',
+      sell_crop: 'Sell Crop / List Produce',
+      my_active_produce: 'My Active Produce',
+      buyer_orders_bids: 'Buyer Offers & Orders',
+      live_mandi_prices: "Today's Mandi Bhav",
+      bank_payouts: 'Direct Bank Payouts',
 
       register_dialog_title: 'Join AgriMitra',
       register_joining_as: 'I am joining as:',
@@ -215,7 +223,15 @@
       portal_opt_buyer: 'खरीदार डैशबोर्ड एवं मार्केटप्लेस',
       portal_opt_delivery: 'डिलीवरी एजेंट लॉजिस्टिक्स पोर्टल',
       portal_opt_distributor: 'वितरक / थोक विक्रेता डैशबोर्ड',
+      portal_opt_wholesaler: 'थोक विक्रेता ट्रेडिंग कॉकपिट',
       portal_opt_fpo: 'एफपीओ पोर्टल एवं एकत्रीकरण',
+
+      farmer_portal: 'किसान पोर्टल',
+      sell_crop: 'फसल बेचें / उपज जोड़ें',
+      my_active_produce: 'मेरी सक्रिय उपज',
+      buyer_orders_bids: 'खरीदार ऑफर और ऑर्डर',
+      live_mandi_prices: 'आज का मंडी भाव',
+      bank_payouts: 'सीधा बैंक भुगतान',
 
       register_dialog_title: 'AgriMitra से जुड़ें',
       register_joining_as: 'मेरी भूमिका है:',
@@ -322,7 +338,15 @@
       portal_opt_buyer: 'வாங்குபவர் டாஷ்போர்டு மற்றும் சந்தை',
       portal_opt_delivery: 'டெலிவரி முகவர் போக்குவரத்து போர்டல்',
       portal_opt_distributor: 'விநியோகஸ்தர் / மொத்த விற்பனையாளர் டாஷ்போர்டு',
+      portal_opt_wholesaler: 'மொத்த விற்பனையாளர் வர்த்தக தளம்',
       portal_opt_fpo: 'எஃப்பிஓ போர்டல்',
+
+      farmer_portal: 'விவசாயி போர்டல்',
+      sell_crop: 'பயிர் விற்க / விளைபொருள் சேர்',
+      my_active_produce: 'என் செயலில் உள்ள விளைபொருட்கள்',
+      buyer_orders_bids: 'வாங்குபவர் சலுகைகள் & ஆர்டர்கள்',
+      live_mandi_prices: 'இன்றைய மண்டி விலை',
+      bank_payouts: 'நேரடி வங்கிப் பணம்',
 
       register_dialog_title: 'AgriMitra-வில் இணையுங்கள்',
       register_joining_as: 'நான் இணையும் பாத்திரம்:',
@@ -429,7 +453,15 @@
       portal_opt_buyer: 'വാങ്ങുന്നയാളുടെ ഡാഷ്‌ബോർഡ്',
       portal_opt_delivery: 'ഡെലിവറി ഏജന്റ് പോർട്ടൽ',
       portal_opt_distributor: 'വിതരണക്കാരൻ / മൊത്തവ്യാപാരി ഡാഷ്‌ബോർഡ്',
+      portal_opt_wholesaler: 'മൊത്തവ്യാപാര ട്രേഡിംഗ് കോക്പിറ്റ്',
       portal_opt_fpo: 'എഫ്.പി.ഒ പോർട്ടൽ',
+
+      farmer_portal: 'കർഷക പോർട്ടൽ',
+      sell_crop: 'വിള വിൽക്കുക / ലിസ്റ്റ് ചെയ്യുക',
+      my_active_produce: 'എന്റെ സജീവ വിളവുകൾ',
+      buyer_orders_bids: 'വാങ്ങുന്നവരുടെ ഓഫറുകളും ഓർഡറുകളും',
+      live_mandi_prices: 'ഇന്നത്തെ മണ്ടി നിരക്കുകൾ',
+      bank_payouts: 'നേരിട്ടുള്ള ബാങ്ക് പേഔട്ടുകൾ',
 
       register_dialog_title: 'AgriMitra-യിൽ ചേരുക',
       register_joining_as: 'എന്റെ ചുമതല:',
@@ -536,7 +568,15 @@
       portal_opt_buyer: 'ಖರೀದಿದಾರರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
       portal_opt_delivery: 'ಡೆಲಿವರಿ ಏಜೆಂಟ್ ಪೋರ್ಟಲ್',
       portal_opt_distributor: 'ವಿತರಕ / ಸಗಟು ವ್ಯಾಪಾರಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+      portal_opt_wholesaler: 'ಸಗಟು ವ್ಯಾಪಾರ ಕಾಕ್‌ಪಿಟ್',
       portal_opt_fpo: 'ಎಫ್‌ಪಿಒ ಪೋರ್ಟಲ್',
+
+      farmer_portal: 'ರೈತ ಪೋರ್ಟಲ್',
+      sell_crop: 'ಬೆಳೆ ಮಾರಾಟ ಮಾಡಿ / ಪಟ್ಟಿ ಮಾಡಿ',
+      my_active_produce: 'ನನ್ನ ಸಕ್ರಿಯ ಉತ್ಪನ್ನಗಳು',
+      buyer_orders_bids: 'ಖರೀದಿದಾರರ ಕೊಡುಗೆಗಳು ಮತ್ತು ಆರ್ಡರ್‌ಗಳು',
+      live_mandi_prices: 'ಇಂದಿನ ಮಂಡಿ ದರಗಳು',
+      bank_payouts: 'ನೇರ ಬ್ಯಾಂಕ್ ಪಾವತಿಗಳು',
 
       register_dialog_title: 'AgriMitra ಗೆ ಸೇರಿ',
       register_joining_as: 'ನನ್ನ ಪಾತ್ರ:',
@@ -643,7 +683,15 @@
       portal_opt_buyer: 'खरेदीदार डॅशबोर्ड आणि मार्केटप्लेस',
       portal_opt_delivery: 'डिलिव्हरी एजंट पोर्टल',
       portal_opt_distributor: 'वितरक / घाऊक व्यापारी डॅशबोर्ड',
+      portal_opt_wholesaler: 'घाऊक व्यापारी ट्रेडिंग कॉकपिट',
       portal_opt_fpo: 'एफपीओ पोर्टल',
+
+      farmer_portal: 'शेतकरी पोर्टल',
+      sell_crop: 'पीक विका / नोंदवा',
+      my_active_produce: 'माझी सक्रिय उत्पादने',
+      buyer_orders_bids: 'खरेदीदार ऑफर आणि ऑर्डर्स',
+      live_mandi_prices: 'आजचा बाजारभाव',
+      bank_payouts: 'थेट बँक पेमेंट',
 
       register_dialog_title: 'AgriMitra मध्ये सामील व्हा',
       register_joining_as: 'माझी भूमिका आहे:',
@@ -750,7 +798,15 @@
       portal_opt_buyer: 'ক্রেতা ড্যাশবোর্ড ও মার্কেটপ্লেস',
       portal_opt_delivery: 'ডেলিভারি এজেন্ট পোর্টাল',
       portal_opt_distributor: 'পরিবেশক / পাইকারী বিক্রেতা ড্যাশবোর্ড',
+      portal_opt_wholesaler: 'পাইকারি ট্রেডিং ককপিট',
       portal_opt_fpo: 'এফপিও পোর্টাল',
+
+      farmer_portal: 'কৃষক পোর্টাল',
+      sell_crop: 'ফসল বিক্রি / তালিকাভুক্ত করুন',
+      my_active_produce: 'আমার সক্রিয় ফসল',
+      buyer_orders_bids: 'ক্রেতার অফার ও অর্ডার',
+      live_mandi_prices: 'আজকের মান্ডি দর',
+      bank_payouts: 'সরাসরি ব্যাংক পেমেন্ট',
 
       register_dialog_title: 'AgriMitra-তে যোগ দিন',
       register_joining_as: 'আমি যুক্ত হচ্ছি:',
@@ -800,7 +856,7 @@
       if (!key) return;
 
       const translated = t(key, currentLang);
-      if (translated) {
+      if (translated && translated !== key) {
 
         const textNodeOnly = el.getAttribute('data-i18n-text-only');
         if (textNodeOnly) {
@@ -828,7 +884,7 @@
       const key = input.getAttribute('data-i18n-placeholder');
       if (!key) return;
       const translated = t(key, currentLang);
-      if (translated) {
+      if (translated && translated !== key) {
         input.setAttribute('placeholder', translated);
       }
     });
@@ -838,7 +894,7 @@
       const key = el.getAttribute('data-i18n-title');
       if (!key) return;
       const translated = t(key, currentLang);
-      if (translated) {
+      if (translated && translated !== key) {
         el.setAttribute('title', translated);
       }
     });
@@ -848,7 +904,7 @@
       const key = el.getAttribute('data-i18n-aria-label');
       if (!key) return;
       const translated = t(key, currentLang);
-      if (translated) {
+      if (translated && translated !== key) {
         el.setAttribute('aria-label', translated);
       }
     });

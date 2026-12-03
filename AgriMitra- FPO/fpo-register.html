@@ -1806,7 +1806,10 @@
               window.AgriMitraAuth.showToast('FPO registration confirmed! Welcome to AgriMitra.', 'success', 2500);
             }
             setTimeout(() => {
-              window.location.href = data.redirect_url || 'fpo-dashboard.html';
+              const target = data.redirect_url
+                ? '/' + data.redirect_url.replace(/^\/+/, '')
+                : '/fpo-dashboard.html';
+              window.location.href = target;
             }, 600);
           } else {
             alert(data.message || 'Registration failed. Mobile number may already exist.');
@@ -1817,8 +1820,12 @@
           }
         })
         .catch(err => {
-          console.warn('[FPO Reg] Offline fallback:', err);
-          window.location.href = 'fpo-dashboard.html';
+          console.error('[FPO Reg] Network error:', err);
+          alert('Unable to reach server. Please ensure the backend is running and try again.');
+          if (fpoSubmitBtn) {
+            fpoSubmitBtn.disabled = false;
+            fpoSubmitBtn.textContent = 'REGISTER FPO ACCOUNT';
+          }
         });
       }
 
@@ -1847,7 +1854,7 @@
     });
 </script>
 
-  <script src="i18n.js"></script>
-  <script src="assets/auth-guard.js"></script>
+  <script src="../i18n.js"></script>
+  <script src="../assets/auth-guard.js"></script>
 </body>
 </html>
