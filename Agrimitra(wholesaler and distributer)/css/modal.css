@@ -35,7 +35,8 @@ body.modal-open {
   background-color: var(--color-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
   width: 100%;
   max-width: 580px;
   max-height: 90vh;
@@ -69,7 +70,7 @@ body.modal-open {
   justify-content: space-between;
   padding: 1.125rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
-  background-color: #ffffff;
+  background-color: var(--color-surface-muted);
   flex-shrink: 0;
 }
 

@@ -9,11 +9,24 @@
 body {
   font-family: var(--font-family);
   font-size: var(--font-size-base);
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--color-text-primary);
   background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse at 14% 0%, rgba(212, 155, 26, 0.07) 0%, transparent 45%),
+    radial-gradient(ellipse at 90% 10%, rgba(31, 92, 51, 0.05) 0%, transparent 40%);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: var(--color-accent-amber-light);
+  color: var(--color-soil);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 a {
@@ -76,8 +89,8 @@ a:hover {
 }
 
 .btn-secondary:hover {
-  background-color: #e2e8f0;
-  border-color: #cbd5e1;
+  background-color: #E7D5AE;
+  border-color: #BFA472;
 }
 
 .btn-outline {
@@ -89,7 +102,7 @@ a:hover {
 .btn-outline:hover {
   background-color: var(--color-surface-muted);
   color: var(--color-text-primary);
-  border-color: #cbd5e1;
+  border-color: #BFA472;
 }
 
 .btn-outline-primary {
@@ -207,11 +220,11 @@ a:hover {
   font-family: var(--font-family);
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  border: 1.5px solid #CEBFA4;
   border-radius: var(--radius-md);
-  padding: 0.625rem 0.875rem;
-  line-height: 1.4;
+  padding: 0.65rem 0.9rem;
+  line-height: 1.45;
   outline: none;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -392,21 +405,22 @@ a:hover {
 }
 
 .data-table th {
-  padding: 0.625rem 0.875rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
+  padding: 0.72rem 0.95rem;
+  font-weight: 700;
+  color: var(--color-soil);
   font-size: var(--font-size-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1.5px solid var(--color-border);
   background-color: var(--color-surface-muted);
 }
 
 .data-table td {
-  padding: 0.75rem 0.875rem;
+  padding: 0.8rem 0.95rem;
   border-bottom: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .data-table tr:last-child td {
@@ -414,5 +428,5 @@ a:hover {
 }
 
 .data-table tbody tr:hover {
-  background-color: var(--color-surface-subtle);
+  background-color: #FAF4E6;
 }

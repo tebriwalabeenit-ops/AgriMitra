@@ -2,49 +2,48 @@
 
 :root {
 
-  --color-bg: #F7FAF7;
-  --color-surface: #FFFFFF;
-  --color-surface-alt: #F1F6F2;
-  --color-surface-muted: #E8EFE9;
+  --color-bg: #F3E9D2;
+  --color-surface: #FFFDF7;
+  --color-surface-alt: #EFE2C6;
+  --color-surface-muted: #E6D6B5;
 
-  --color-border: #D7E2D8;
-  --color-border-focus: #1C5A35;
-  --color-border-light: #E7EFE8;
+  --color-border: #D6C39E;
+  --color-border-focus: #1F5C33;
+  --color-border-light: #E6D9BE;
 
-  --color-primary: #1C5A35;
-  --color-primary-hover: #144326;
-  --color-primary-active: #0F331D;
-  --color-primary-subtle: #EBF4ED;
-  --color-primary-border: #C8DEC9;
+  --color-primary: #1F5C33;
+  --color-primary-hover: #174727;
+  --color-primary-active: #10331C;
+  --color-primary-subtle: #EBF3E6;
+  --color-primary-border: #B8D0B0;
 
-  --color-accent: #2E7D32;
-  --color-accent-subtle: #F1F8F1;
+  --color-sarson: #D49B1A;
+  --color-sarson-bg: #FDF4D7;
+  --color-sarson-border: #E7C873;
+  --color-terracotta: #B8502B;
+  --color-soil: #4A3423;
 
-  --color-text-main: #142017;
-  --color-text-secondary: #425245;
-  --color-text-muted: #647568;
-  --color-text-inverse: #FFFFFF;
+  --color-accent: #2D7A42;
+  --color-accent-subtle: #EEF5E9;
+
+  --color-text-main: #231C14;
+  --color-text-secondary: #4E4234;
+  --color-text-muted: #6E6150;
+  --color-text-inverse: #FFFDF8;
 
   --color-status-success: #1B5E20;
-  --color-status-success-bg: #E8F5E9;
-  --color-status-info: #0D47A1;
-  --color-status-info-bg: #E3F2FD;
+  --color-status-success-bg: #E8F3E4;
+  --color-status-info: #1E4E68;
+  --color-status-info-bg: #E7F1F5;
 
-  --font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-family-base: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-size-xs: 0.8125rem;
-
   --font-size-sm: 0.9375rem;
-
   --font-size-base: 1.0625rem;
-
   --font-size-lg: 1.25rem;
-
   --font-size-xl: 1.5rem;
-
   --font-size-2xl: 2rem;
-
   --font-size-3xl: 2.75rem;
-
   --font-size-hero: 3.5rem;
 
   --font-weight-normal: 400;
@@ -52,6 +51,7 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
+  --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
@@ -64,16 +64,16 @@
   --space-20: 5rem;
 
   --max-width-content: 1200px;
-  --header-height: 72px;
+  --header-height: 74px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-full: 9999px;
 
-  --shadow-subtle: 0 1px 3px rgba(18, 38, 22, 0.04), 0 1px 2px rgba(18, 38, 22, 0.03);
-  --shadow-card: 0 4px 12px rgba(18, 38, 22, 0.05), 0 1px 3px rgba(18, 38, 22, 0.03);
-  --shadow-modal: 0 20px 40px rgba(14, 30, 18, 0.16), 0 4px 12px rgba(14, 30, 18, 0.08);
+  --shadow-subtle: 0 1px 3px rgba(74, 52, 35, 0.06), 0 1px 2px rgba(74, 52, 35, 0.04);
+  --shadow-card: 0 6px 18px rgba(74, 52, 35, 0.07), 0 2px 4px rgba(74, 52, 35, 0.04);
+  --shadow-modal: 0 22px 46px rgba(35, 28, 20, 0.2), 0 6px 14px rgba(35, 28, 20, 0.09);
 
   --transition-fast: 160ms cubic-bezier(0.16, 1, 0.3, 1);
   --transition-standard: 240ms cubic-bezier(0.16, 1, 0.3, 1);

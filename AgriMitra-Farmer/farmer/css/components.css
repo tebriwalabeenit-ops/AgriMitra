@@ -9,6 +9,9 @@
 body {
   font-family: var(--font-family);
   background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse at 14% 0%, rgba(212, 155, 26, 0.08) 0%, transparent 48%),
+    radial-gradient(ellipse at 90% 10%, rgba(31, 92, 51, 0.06) 0%, transparent 42%);
   color: var(--color-text-primary);
   line-height: var(--line-height-normal);
   -webkit-font-smoothing: antialiased;
@@ -18,8 +21,13 @@ body {
   flex-direction: column;
 }
 
+::selection {
+  background-color: var(--color-accent-amber-light);
+  color: var(--color-soil);
+}
+
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -39,20 +47,20 @@ button, input, a {
 .brand-icon {
   width: 34px;
   height: 34px;
-  background: linear-gradient(135deg, #166534 0%, #15803d 100%);
-  color: #ffffff;
+  background: linear-gradient(135deg, var(--color-primary) 0%, #2D7A42 100%);
+  color: var(--color-text-inverse);
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);
+  box-shadow: 0 2px 6px rgba(31, 92, 51, 0.24);
   flex-shrink: 0;
 }
 
 .brand-logo-img {
-  height: 36px;
+  height: 38px;
   width: auto;
-  max-height: 40px;
+  max-height: 42px;
   object-fit: contain;
   display: block;
   flex-shrink: 0;
@@ -72,7 +80,7 @@ button, input, a {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   letter-spacing: -0.02em;
-  color: #0f172a;
+  color: var(--color-soil);
 }
 
 .brand-name span {
@@ -80,9 +88,12 @@ button, input, a {
 }
 
 .site-header {
-  height: 64px;
-  background-color: var(--color-surface);
+  height: 68px;
+  background-color: rgba(255, 253, 248, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 3px solid var(--color-primary);
   border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-xs);
   display: flex;
   align-items: center;
   padding: 0 1.5rem;
@@ -608,5 +619,45 @@ button, input, a {
 }
 
 .phone-input-group.is-valid {
-  border-color: #22c55e;
+  border-color: var(--color-primary);
+}
+
+@media (max-width: 640px) {
+  html.is-registration-page,
+  body.is-registration-page {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .is-registration-page .site-header {
+    height: auto;
+    min-height: 58px;
+    padding: 0.55rem 0.85rem;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .is-registration-page .header-container {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .is-registration-page .header-container > div {
+    gap: 0.35rem !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .is-registration-page .header-back-btn {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .is-registration-page a[href^="tel:"] span {
+    display: none;
+  }
 }

@@ -30,30 +30,30 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: var(--color-primary-light);
-  border: 1px solid var(--color-primary-border);
-  color: var(--color-primary);
+  background-color: var(--color-accent-amber-light);
+  border: 1.5px solid var(--color-accent-amber-border);
+  color: var(--color-soil);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 0.35rem 0.75rem;
+  padding: 0.35rem 0.85rem;
   border-radius: var(--radius-full);
   margin-bottom: 1.25rem;
   width: fit-content;
 }
 
 .brand-badge-dot {
-  width: 6px;
-  height: 6px;
-  background-color: var(--color-primary);
+  width: 7px;
+  height: 7px;
+  background-color: var(--color-accent-amber);
   border-radius: 50%;
 }
 
 .brand-hero-title {
   font-size: var(--font-size-4xl);
   font-weight: var(--font-weight-bold);
-  color: var(--color-text-primary);
+  color: var(--color-soil);
   letter-spacing: -0.03em;
   line-height: var(--line-height-tight);
   margin-bottom: 0.625rem;
@@ -66,14 +66,14 @@
 .brand-tagline {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
+  color: var(--color-primary);
   letter-spacing: -0.01em;
   margin-bottom: 1rem;
 }
 
 .brand-supporting-line {
   font-size: var(--font-size-base);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   line-height: var(--line-height-relaxed);
   max-width: 440px;
   margin-bottom: 2rem;
@@ -84,8 +84,8 @@
   width: 100%;
   max-width: 460px;
   height: 180px;
-  background: linear-gradient(180deg, rgba(240, 253, 244, 0.6) 0%, rgba(220, 252, 231, 0.4) 100%);
-  border: 1px solid var(--color-primary-border);
+  background: linear-gradient(180deg, var(--color-accent-amber-light) 0%, var(--color-primary-light) 100%);
+  border: 1.5px solid var(--color-accent-amber-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   display: flex;
@@ -134,7 +134,8 @@
 
 .login-card {
   background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-md);
   padding: 2.5rem 2.25rem;
@@ -305,11 +306,12 @@ body.is-registration-page::-webkit-scrollbar,
   width: 100%;
   max-width: 460px;
   margin-bottom: 1.5rem;
-  background: linear-gradient(180deg, rgba(240, 253, 244, 0.8) 0%, rgba(220, 252, 231, 0.45) 100%);
-  border: 1px solid var(--color-primary-border);
+  background: linear-gradient(145deg, #FFFDF7 0%, #FAF1D6 56%, var(--color-primary-light) 100%);
+  border: 1.5px solid var(--color-accent-amber-border);
+  border-top: 4px solid var(--color-accent-amber);
   border-radius: var(--radius-lg);
-  padding: 1.25rem;
-  box-shadow: var(--shadow-sm);
+  padding: 1.35rem;
+  box-shadow: var(--shadow-md);
   transition: transform var(--transition-normal), box-shadow var(--transition-normal);
 }
 
@@ -391,33 +393,33 @@ body.is-registration-page::-webkit-scrollbar,
 }
 
 .form-select:hover:not(:disabled) {
-  border-color: #94a3b8;
+  border-color: var(--color-accent-amber);
 }
 
 .form-select:focus {
-  border-color: var(--color-border-focus, #15803d);
-  box-shadow: 0 0 0 3px var(--color-primary-focus, rgba(21, 128, 61, 0.2));
+  border-color: var(--color-border-focus, #1F5C33);
+  box-shadow: 0 0 0 3px var(--color-primary-focus, rgba(31, 92, 51, 0.18));
 }
 
 .form-select:disabled {
-  background-color: #f1f5f9;
-  border-color: #e2e8f0;
-  color: #94a3b8;
+  background-color: #EFE5CF;
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
   cursor: not-allowed;
-  opacity: 0.85;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  opacity: 0.9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236E6150' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
 
 .form-select option {
-  color: #0f172a;
-  background-color: #ffffff;
+  color: var(--color-text-primary);
+  background-color: var(--color-surface);
   padding: 0.5rem;
 }
 
 .form-select optgroup {
   font-weight: 700;
-  color: #475569;
-  background-color: #f8fafc;
+  color: var(--color-soil);
+  background-color: var(--color-surface-subtle);
 }
 
 .district-quick-suggestions {
@@ -464,6 +466,13 @@ body.is-registration-page::-webkit-scrollbar,
 }
 
 .district-pill-btn:focus-visible {
-  outline: 2px solid #166534;
+  outline: 2px solid var(--color-primary);
   outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .state-district-row {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
 }

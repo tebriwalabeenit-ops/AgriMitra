@@ -21,6 +21,29 @@
 }
 
 @media (max-width: 768px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .distributor-app,
+  .dist-header,
+  .dist-main-content,
+  .dashboard-primary-col,
+  .dashboard-secondary-col,
+  .dash-section {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .workflow-ribbon-bar {
+    padding: 0.5rem 0.75rem;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   .reg-split-container {
     grid-template-columns: 1fr;
     gap: 2rem;
@@ -46,7 +69,16 @@
   }
 
   .dist-header-inner {
-    padding: 0 1rem;
+    padding: 0 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .dist-brand-name {
+    font-size: 1.08rem;
+  }
+
+  .user-business-name {
+    max-width: 120px;
   }
 
   .dist-nav-links {
@@ -106,7 +138,10 @@
   }
 
   .workflow-ribbon-inner {
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 0.65rem;
+    overflow-x: visible;
     font-size: 0.625rem;
   }
 

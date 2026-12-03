@@ -1,41 +1,47 @@
 
 :root {
+  /* Authentic Desi Village Palette — Farmer Portal */
+  --color-primary: #1F5C33;
+  --color-primary-hover: #174727;
+  --color-primary-active: #10331C;
+  --color-primary-light: #EBF3E6;
+  --color-primary-border: #B8D0B0;
+  --color-primary-focus: rgba(31, 92, 51, 0.18);
 
-  --color-primary: #15803d;
-  --color-primary-hover: #166534;
-  --color-primary-active: #14532d;
-  --color-primary-light: #f0fdf4;
-  --color-primary-border: #bbf7d0;
-  --color-primary-focus: rgba(21, 128, 61, 0.2);
+  --color-accent-amber: #D49B1A;
+  --color-accent-amber-deep: #8A5E00;
+  --color-accent-amber-light: #FDF4D7;
+  --color-accent-amber-border: #E7C873;
+  --color-terracotta: #B8502B;
+  --color-terracotta-bg: #FCEEE8;
+  --color-soil: #4A3423;
 
-  --color-accent-amber: #d97706;
-  --color-accent-amber-light: #fef3c7;
+  --color-bg: #F3E9D2;
+  --color-surface: #FFFDF7;
+  --color-surface-muted: #EFE2C6;
+  --color-surface-subtle: #FAF0D7;
 
-  --color-bg: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f9;
-  --color-surface-subtle: #f8faf9;
+  --color-border: #D6C39E;
+  --color-border-subtle: #E6D9BE;
+  --color-border-focus: #1F5C33;
 
-  --color-border: #e2e8f0;
-  --color-border-subtle: #edf2f7;
-  --color-border-focus: #15803d;
+  --color-text-primary: #231C14;
+  --color-text-secondary: #4E4234;
+  --color-text-muted: #6E6150;
+  --color-text-disabled: #9C8E7A;
+  --color-text-inverse: #FFFDF8;
 
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748b;
-  --color-text-disabled: #94a3b8;
-  --color-text-inverse: #ffffff;
+  --color-error: #B83A2D;
+  --color-error-bg: #FCEEEB;
+  --color-error-border: #E7B3AC;
+  --color-success: #1B5E20;
+  --color-success-bg: #E8F3E4;
 
-  --color-error: #dc2626;
-  --color-error-bg: #fef2f2;
-  --color-error-border: #fecaca;
-  --color-success: #16a34a;
-  --color-success-bg: #f0fdf4;
-
-  --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family: 'Plus Jakarta Sans', 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
+  --font-size-md: 1rem;
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.25rem;
   --font-size-2xl: 1.5rem;
@@ -48,18 +54,18 @@
   --font-weight-bold: 700;
 
   --line-height-tight: 1.25;
-  --line-height-normal: 1.5;
-  --line-height-relaxed: 1.625;
+  --line-height-normal: 1.55;
+  --line-height-relaxed: 1.65;
 
-  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 2px 4px -1px rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  --shadow-xs: 0 1px 2px 0 rgba(74, 52, 35, 0.05);
+  --shadow-sm: 0 3px 8px -1px rgba(74, 52, 35, 0.07), 0 1px 2px -1px rgba(74, 52, 35, 0.04);
+  --shadow-md: 0 6px 16px -2px rgba(74, 52, 35, 0.08), 0 2px 6px -1px rgba(74, 52, 35, 0.04);
+  --shadow-lg: 0 14px 30px -5px rgba(35, 28, 20, 0.12), 0 8px 12px -6px rgba(35, 28, 20, 0.05);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --radius-full: 9999px;
 
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);

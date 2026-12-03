@@ -2,49 +2,54 @@
 
 :root {
 
-  --c-green-dark: #1b432c;
-  --c-green-primary: #276738;
-  --c-green-leaf: #3d8b4e;
-  --c-green-light: #eef6f0;
-  --c-green-tint: #d5ebd9;
-  --c-green-hover: #1f532d;
+  --c-green-dark: #10331C;
+  --c-green-primary: #1F5C33;
+  --c-green-leaf: #2D7A42;
+  --c-green-light: #EBF3E6;
+  --c-green-tint: #B8D0B0;
+  --c-green-hover: #174727;
 
-  --c-canvas: #f4f6f3;
-  --c-surface: #ffffff;
-  --c-surface-subtle: #fafbf9;
-  --c-surface-hover: #f5f7f4;
+  --c-sarson: #D49B1A;
+  --c-sarson-bg: #FDF4D7;
+  --c-sarson-border: #E7C873;
+  --c-soil: #4A3423;
 
-  --c-border: #e2e8e0;
-  --c-border-subtle: #edf2ec;
-  --c-border-strong: #d4ddd3;
-  --c-border-focus: #276738;
+  --c-canvas: #F3E9D2;
+  --c-surface: #FFFDF7;
+  --c-surface-subtle: #EFE2C6;
+  --c-surface-hover: #FAF0D7;
 
-  --c-text-primary: #19241b;
-  --c-text-secondary: #4b5f51;
-  --c-text-muted: #738779;
-  --c-text-inverse: #ffffff;
+  --c-border: #D6C39E;
+  --c-border-subtle: #E6D9BE;
+  --c-border-strong: #C7AD7B;
+  --c-border-focus: #1F5C33;
 
-  --c-error: #b91c1c;
-  --c-error-light: #fef2f2;
-  --c-error-border: #fca5a5;
+  --c-text-primary: #231C14;
+  --c-text-secondary: #4E4234;
+  --c-text-muted: #6E6150;
+  --c-text-inverse: #FFFDF8;
 
-  --c-success: #15803d;
-  --c-success-light: #f0fdf4;
-  --c-success-border: #86efac;
+  --c-error: #B83A2D;
+  --c-error-light: #FCEEEB;
+  --c-error-border: #E7B3AC;
 
-  --font-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --c-success: #1B5E20;
+  --c-success-light: #E8F3E4;
+  --c-success-border: #B8D0B0;
 
-  --radius-xs: 4px;
-  --radius-sm: 7px;
-  --radius-md: 10px;
+  --font-base: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 9999px;
 
-  --shadow-subtle: 0 1px 2px rgba(25, 36, 27, 0.04);
-  --shadow-card: 0 8px 30px rgba(20, 45, 25, 0.06), 0 1px 3px rgba(0, 0, 0, 0.02);
-  --shadow-focus: 0 0 0 3px rgba(39, 103, 56, 0.14);
-  --shadow-error-focus: 0 0 0 3px rgba(185, 28, 28, 0.14);
+  --shadow-subtle: 0 1px 2px rgba(74, 52, 35, 0.05);
+  --shadow-card: 0 10px 30px rgba(74, 52, 35, 0.08), 0 1px 3px rgba(74, 52, 35, 0.03);
+  --shadow-focus: 0 0 0 3px rgba(31, 92, 51, 0.16);
+  --shadow-error-focus: 0 0 0 3px rgba(184, 58, 45, 0.14);
 }
 
 *, *::before, *::after {
@@ -71,8 +76,10 @@ body {
 }
 
 .top-nav-bar {
-  background-color: var(--c-surface);
-  border-bottom: 1px solid var(--c-border-subtle);
+  background-color: rgba(255, 253, 248, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 3px solid var(--c-green-primary);
+  border-bottom: 1px solid var(--c-border);
   padding: 12px 28px;
   position: sticky;
   top: 0;
@@ -152,9 +159,10 @@ body {
 
 .split-card {
   background-color: var(--c-surface);
-  border: 1px solid var(--c-border);
+  border: 1.5px solid var(--c-border);
+  border-top: 4px solid var(--c-harvest-gold, #D49B1A);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 12px 32px rgba(74, 52, 35, 0.09);
   width: 100%;
   max-width: 1080px;
   display: grid;
@@ -167,20 +175,20 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  background-color: var(--c-surface);
+  background: linear-gradient(180deg, var(--c-surface) 0%, #FAF1D6 100%);
 }
 
 .pill-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px;
-  background-color: var(--c-green-light);
-  border: 1px solid var(--c-green-tint);
+  padding: 5px 12px;
+  background-color: var(--c-sarson-bg);
+  border: 1px solid var(--c-sarson-border);
   border-radius: var(--radius-full);
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--c-green-primary);
+  color: var(--c-soil);
   letter-spacing: 0.05em;
   width: fit-content;
   margin-bottom: 14px;
@@ -190,13 +198,13 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: var(--c-green-leaf);
+  background-color: var(--c-sarson);
 }
 
 .hero-title {
   font-size: 2.15rem;
   font-weight: 800;
-  color: var(--c-green-dark);
+  color: var(--c-soil);
   letter-spacing: -0.025em;
   line-height: 1.15;
   margin-bottom: 6px;

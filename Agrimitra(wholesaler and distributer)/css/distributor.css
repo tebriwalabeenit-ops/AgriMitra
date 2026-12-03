@@ -8,11 +8,14 @@
 }
 
 .dist-header {
-  background-color: #ffffff;
+  background-color: rgba(255, 253, 248, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 3px solid var(--color-primary);
   border-bottom: 1px solid var(--color-border);
   position: sticky;
   top: 0;
   z-index: 90;
+  box-shadow: var(--shadow-xs);
 }
 
 .dist-header-inner {
@@ -123,9 +126,9 @@
 }
 
 .workflow-ribbon-bar {
-  background-color: #ffffff;
+  background: linear-gradient(90deg, var(--color-surface-muted) 0%, var(--color-accent-amber-light) 50%, var(--color-surface-muted) 100%);
   border-bottom: 1px solid var(--color-border);
-  padding: 0.5rem 1.5rem;
+  padding: 0.55rem 1.5rem;
 }
 
 .workflow-ribbon-inner {
@@ -194,8 +197,9 @@
 }
 
 .metric-card {
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-top: 3px solid var(--color-primary);
   border-radius: var(--radius-lg);
   padding: 1.25rem;
   cursor: pointer;
@@ -203,10 +207,23 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  box-shadow: var(--shadow-xs);
+}
+
+.metric-card:nth-child(2) {
+  border-top-color: var(--color-accent-amber);
+}
+
+.metric-card:nth-child(3) {
+  border-top-color: var(--color-terracotta);
+}
+
+.metric-card:nth-child(4) {
+  border-top-color: var(--color-soil);
 }
 
 .metric-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-hover);
   box-shadow: var(--shadow-sm);
   transform: translateY(-2px);
 }
@@ -260,10 +277,10 @@
 }
 
 .dash-section {
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: 1.375rem;
+  padding: 1.4rem;
   box-shadow: var(--shadow-xs);
 }
 
@@ -272,14 +289,14 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 1.125rem;
-  padding-bottom: 0.625rem;
-  border-bottom: 1px solid var(--color-border-subtle);
+  padding-bottom: 0.65rem;
+  border-bottom: 1.5px solid var(--color-border-subtle);
 }
 
 .dash-section-title {
   font-size: 1.0625rem;
   font-weight: 700;
-  color: var(--color-text-primary);
+  color: var(--color-soil);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -292,10 +309,10 @@
 }
 
 .req-item-card {
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 1rem;
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   transition: all var(--transition-fast);
   cursor: pointer;
   display: flex;
@@ -304,7 +321,7 @@
 }
 
 .req-item-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-accent-amber);
   box-shadow: var(--shadow-xs);
   background-color: var(--color-surface-subtle);
 }
@@ -401,10 +418,10 @@
 }
 
 .supply-lot-card {
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 1.125rem;
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -412,7 +429,7 @@
 }
 
 .supply-lot-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-primary);
   box-shadow: var(--shadow-sm);
 }
 
@@ -460,8 +477,9 @@
 }
 
 .recommended-card {
-  background-color: var(--color-primary-light);
-  border: 1px solid var(--color-primary-border);
+  background: linear-gradient(135deg, var(--color-accent-amber-light) 0%, var(--color-primary-light) 100%);
+  border: 1.5px solid var(--color-accent-amber-border);
+  border-left: 4px solid var(--color-accent-amber);
   border-radius: var(--radius-lg);
   padding: 1.25rem;
   position: relative;
@@ -600,8 +618,8 @@
   justify-content: flex-start;
   gap: 0.5rem;
   padding: 0.75rem 0.875rem;
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   font-weight: 600;
@@ -612,9 +630,9 @@
 }
 
 .quick-action-btn:hover {
-  border-color: var(--color-primary);
-  background-color: var(--color-primary-light);
-  color: var(--color-primary);
+  border-color: var(--color-accent-amber);
+  background-color: var(--color-accent-amber-light);
+  color: var(--color-soil);
 }
 
 .chatbot-trigger-btn {
@@ -625,10 +643,10 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.65rem 1.125rem;
-  background-color: #ffffff;
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border);
+  padding: 0.65rem 1.15rem;
+  background-color: var(--color-surface);
+  color: var(--color-soil);
+  border: 1.5px solid var(--color-accent-amber-border);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-md);
   cursor: pointer;
@@ -639,6 +657,7 @@
 
 .chatbot-trigger-btn:hover {
   border-color: var(--color-primary);
+  background-color: var(--color-accent-amber-light);
   box-shadow: var(--shadow-lg);
   transform: translateY(-2px);
 }
@@ -659,8 +678,9 @@
   max-width: calc(100vw - 3rem);
   height: 520px;
   max-height: 80vh;
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-top: 3px solid var(--color-primary);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-modal);
   z-index: 1001;
@@ -685,7 +705,7 @@
   justify-content: space-between;
   padding: 0.875rem 1.125rem;
   border-bottom: 1px solid var(--color-border);
-  background-color: #ffffff;
+  background-color: var(--color-surface-muted);
 }
 
 .chatbot-title-block h4 {
@@ -792,4 +812,26 @@
 .chat-send-btn {
   padding: 0.5rem 0.875rem;
   font-size: var(--font-size-xs);
+}
+
+/* Override inline #FFFFFF / #1C5A35 attributes on live-bidding section */
+#live-bidding.dash-section[style] {
+  background: linear-gradient(180deg, #FFFDF7 0%, #FAF0D7 100%) !important;
+  border: 1.5px solid var(--color-accent-amber-border) !important;
+  border-top: 4px solid var(--color-primary) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+#live-bidding h2[style],
+.dist-nav-link[style] {
+  color: var(--color-primary) !important;
+}
+
+#live-bidding [style*="background-color: #FFFFFF"] {
+  background-color: var(--color-surface-muted) !important;
+  border-color: var(--color-border) !important;
+}
+
+.dash-section [style*="background-color: #ffffff"] {
+  background-color: var(--color-surface) !important;
 }
